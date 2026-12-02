@@ -605,39 +605,13 @@ void main(){
   o=vec4(col,mix(1.,subj,uAl));
 }`;
 /* ROTO 2: máscara por modelo de color (pincel) y/o spline */
-SRC.rb=`
-uniform sampler2D uCur,uPm,uHist;uniform float uRbM,uPri,uChat,uN,uFe,uWide;uniform vec2 uPoly[64];
-float polyD(vec2 p){
-  vec2 q=p*uRes;float d=1e9;bool ins=false;int n=int(uN);
-  for(int i=0;i<64;i++){
-    if(i>=n)break;
-    vec2 a=uPoly[i]*uRes,b=uPoly[i+1<n?i+1:0]*uRes;
-    vec2 e=b-a,w=q-a;
-    float t=clamp(dot(w,e)/max(dot(e,e),1e-6),0.,1.);
-    d=min(d,length(w-e*t));
-    if((a.y>q.y)!=(b.y>q.y)&&q.x<(b.x-a.x)*(q.y-a.y)/(b.y-a.y)+a.x)ins=!ins;
-  }
-  return ins?d:-d;
-}
-float H(vec3 c){ivec3 k=ivec3(clamp(c*16.,0.,15.));return texelFetch(uHist,ivec2(k.b*16+k.r,k.g),0).r;}
+SRC.ai=`
+uniform sampler2D uAi,uPm;uniform vec2 uTx;uniform float uChat;
 void main(){
-  ivec2 ip=ivec2(gl_FragCoord.xy);ivec2 mx=textureSize(uCur,0)-1;
-  float sd=uN>2.?polyD(vUv):-1000.;
-  if(uRbM>.5&&uRbM<1.5){o=vec4(smoothstep(-uFe,uFe,sd),0.,0.,1.);return;}
-  float s=0.;
-  for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++)s+=H(texelFetch(uCur,clamp(ip+ivec2(dx,dy),ivec2(0),mx),0).rgb);
-  float m=smoothstep(.3,.7,s/9.);
-  if(uRbM>1.5)m*=smoothstep(-uFe,uFe,sd+uWide);
-  else if(uPri>.5){
-    vec2 t=1./uRes;float near=texture(uPm,vUv).r;
-    for(int i=0;i<16;i++){
-      float a=float(i)*.3927,r=uWide*(mod(float(i),2.)*.5+.5);
-      near=max(near,texture(uPm,vUv+vec2(cos(a),sin(a))*r*t).r);
-    }
-    m*=smoothstep(.1,.5,near);
-  }
-  float p=texelFetch(uPm,ip,0).r;
-  o=vec4(mix(p,m,mix(.85,.3,uChat)),0.,0.,1.);
+  vec2 su=(vUv-.5)*uTx+.5;su.y=1.-su.y;vec2 t=1./vec2(textureSize(uAi,0));
+  float a=(texture(uAi,su).r*2.+texture(uAi,su+vec2(t.x,0.)).r+texture(uAi,su-vec2(t.x,0.)).r+texture(uAi,su+vec2(0.,t.y)).r+texture(uAi,su-vec2(0.,t.y)).r)/6.;
+  float p=texelFetch(uPm,ivec2(gl_FragCoord.xy),0).r;
+  o=vec4(mix(p,a,mix(.7,.3,uChat)),0.,0.,1.);
 }`;
 SRC.mv=`
 uniform sampler2D uCur,uPrev;uniform float uK,uR,uLam;
@@ -671,9 +645,6 @@ void main(){
   vec3 cu=texture(uImg,vUv).rgb;
   o=vec4(mix(pv,cu,uRs),1.);
 }`;
-SRC.lum8=`
-uniform sampler2D uSm;
-void main(){o=vec4(textureLod(uSm,vUv,1.).a,0.,0.,1.);}`;
 SRC.stamp=`
 uniform sampler2D uImg,uSt;uniform float uOp,uSh;
 void main(){
@@ -1243,7 +1214,7 @@ function render(s,t){
   const zf=zoomTick();sx/=zf;sy/=zf;
   const tx=[sx,sy],on=st.on;
   const cur=cA[ci],prev=cA[1-ci],mo=mM[mj],mp=mM[1-mj];
-  begin(P.small,cur,AW,AH);tex('uSrc',srcTex,0);U('uTx',tx);draw3();mip(cur);rbFrame(cur);
+  begin(P.small,cur,AW,AH);tex('uSrc',srcTex,0);U('uTx',tx);draw3();mip(cur);aiFrame(s,t);
   begin(P.mot,mo,AW,AH);tex('uCur',cur.tex,0);tex('uPrev',prev.tex,1);tex('uM',mp.tex,2);
   U('uThr',.14-.115*EF.sens/100);U('uFirst',needInit?1:0);draw3();mip(mo);
   const bn=bgR[bj],bp=bgR[1-bj];
@@ -1251,7 +1222,7 @@ function render(s,t){
   U('uInit',(needInit||st.reinit)?1:0);U('uFrozen',st.frozen?1:0);U('uT0',RTP.tol*.002);U('uT1',RTP.tol*.0044);U('uMem',RTP.mem*.00015);U('uShad',RTP.shad?1:0);draw3();
   if(on.roto){
     const mn=maskP[mpi];
-    if(RTP.src===0){begin(P.mask,mn,AW,AH);tex('uBg',bn.tex,0);tex('uPm',maskP[1-mpi].tex,1);U('uChat',RTP.chat/100);draw3();}else rbMask(mn,cur);
+    if(RTP.src===1||!aiReady()){begin(P.mask,mn,AW,AH);tex('uBg',bn.tex,0);tex('uPm',maskP[1-mpi].tex,1);U('uChat',RTP.chat/100);draw3();}else aiMask(mn,tx);
     begin(P.morph,maskR,AW,AH);tex('uM',mn.tex,0);U('uGrow',RTP.grow/100);draw3();mip(maskR);mpi=1-mpi;
   }
   bj=1-bj;
@@ -1262,7 +1233,7 @@ function render(s,t){
   if(on.mosh)a=moshPass(a,cur,prev);else moshIdle();
   if(on.mosaic)pass(P.mosaic,()=>{tex('uSm',cur.tex,1);tex('uMot',mo.tex,2);U('uGap',MOP.gap/100);});
   const sd=on.stut?stutD():0;
-  const rotoSet=(al,pure)=>{U('uAl',al);tex('uMask',maskR.tex,1);tex('uSrc',srcTex,3);U('uTx',tx);U('uRM',(RB.tool>0&&!pure)?5:RTP.mode);U('uGh',.15+RTP.ghost/100*.8);U('uSoft',.03+RTP.soft*.003);U('uLine',(RB.tool>0&&!pure)?0:RTP.line/100);U('uRCol',rotoCol());U('uRad',.5+RTP.rrad/50);U('uEs',15+RTP.edge*1.2);U('uDec',RTP.dec/100);U('uPure',pure||0);};
+  const rotoSet=(al,pure)=>{U('uAl',al);tex('uMask',maskR.tex,1);tex('uSrc',srcTex,3);U('uTx',tx);U('uRM',RTP.mode);U('uGh',.15+RTP.ghost/100*.8);U('uSoft',.03+RTP.soft*.003);U('uLine',RTP.line/100);U('uRCol',rotoCol());U('uRad',.5+RTP.rrad/50);U('uEs',15+RTP.edge*1.2);U('uDec',RTP.dec/100);U('uPure',pure||0);};
   if(on.roto){
     if(STP.auto>0&&now-STP.last>STP.auto/2&&trkBuf[2]/255>.01)STP.want=1;
     if(STP.want){STP.want=0;stampCap(T[a].tex,rotoSet);}
@@ -2162,238 +2133,86 @@ reg({id:'ro.ghost',lab:'Tono fantasma',t:'r',min:0,max:100,step:1,lk:'efectos',r
 reg({id:'ro.shad',lab:'Tolerar sombras',t:'b',lk:'efectos',get:()=>RTP.shad,set:v=>{RTP.shad=v;}});
 reg({id:'ro.cyc',lab:'Color nuevo por objeto',t:'b',lk:'efectos',get:()=>RTP.cyc,set:v=>{RTP.cyc=v;}});
 
-/* ---------- ROTO 2: pincel (modelo de color), spline con planar tracking, sellos ---------- */
-Object.assign(RTP,{src:0,chat:20,rrad:25,edge:25,dec:30,wide:12,fe:3,reach:40,fill:0});
-reg({id:'ro.src',lab:'Fuente de máscara',t:'e',opts:['Auto · fondo','Pincel','Spline','Pincel + Spline'],lk:'efectos',get:()=>RTP.src,set:v=>{RTP.src=v;}});
+/* ---------- ROTO UNIFICADO: detección automática con IA (cuerpos, animales, objetos) + borde de precisión + sellos ---------- */
+Object.assign(RTP,{src:0,cls:0,chat:20,rrad:25,edge:25,dec:30,fill:0});
+reg({id:'ro.src',lab:'Detección',t:'e',opts:['IA automática','Fondo aprendido (sin IA)'],lk:'efectos',get:()=>RTP.src,set:v=>{RTP.src=v;}});
+reg({id:'ro.cls',lab:'Qué detecta',t:'e',opts:['Todo','Personas','Animales','Objetos'],lk:'efectos',get:()=>RTP.cls,set:v=>{RTP.cls=v;aiSel();}});
 reg({id:'ro.fill',lab:'Color de silueta',t:'e',opts:['Ciclo / acento','Papel blanco','Negro','Acento'],lk:'color',get:()=>RTP.fill,set:v=>{RTP.fill=v;}});
-[['wide','Zona de búsqueda',2,40],['fe','Suavidad spline',0,20],['reach','Alcance del color',0,100],['chat','Menos vibración',0,100],['rrad','Radio de refinado',0,100],['edge','Afinidad al borde',0,100],['dec','Quitar halo',0,100]].forEach(d=>{
-  reg({id:'ro.'+d[0],lab:d[1],t:'r',min:d[2],max:d[3],step:1,lk:'efectos',get:()=>RTP[d[0]],set:v=>{RTP[d[0]]=v;if(d[0]==='reach')rbBuild();}});
+[['chat','Menos vibración',0,100],['rrad','Radio de refinado',0,100],['edge','Afinidad al borde',0,100],['dec','Quitar halo',0,100]].forEach(d=>{
+  reg({id:'ro.'+d[0],lab:d[1],t:'r',min:d[2],max:d[3],step:1,lk:'efectos',get:()=>RTP[d[0]],set:v=>{RTP[d[0]]=v;}});
 });
-const RB={tool:0,rad:7,fg:new Float32Array(4096),bg:new Float32Array(4096),nf:0,nb:0,px:new Uint8Array(4096),tex:null,
-  strokes:[],pend:[],pts:[],trk:false,key:false,P:{a:1,b:0,tx:0,ty:0},S:{a:1,b:0,tx:0,ty:0},lost:false,needAnchor:false,
-  W:108,H:192,buf:new Uint8Array(108*192*4),pyr:null,tpl:[],cx:0,cy:0,poly:new Float32Array(128),pn:0,err:0,stat:'',drag:-1,moved:false,lastTap:[-1,0],minAdded:false};
-reg({id:'ro.rad',lab:'Tamaño del pincel',t:'r',min:2,max:25,step:1,lk:'efectos',get:()=>RB.rad,set:v=>{RB.rad=v;}});
-reg({id:'ro.trk',lab:'Seguir spline (planar)',t:'b',lk:'efectos',get:()=>RB.trk,set:v=>rbSetTrk(v)});
-RB.tex=(()=>{
-  const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,256,16,0,gl.RED,gl.UNSIGNED_BYTE,RB.px);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+/* Clases del modelo DeepLab v3 de MediaPipe (21): 0 fondo, 1 avión, 2 bici, 3 pájaro, 4 bote, 5 botella, 6 bus, 7 auto, 8 gato, 9 silla,
+   10 vaca, 11 mesa, 12 perro, 13 caballo, 14 moto, 15 persona, 16 planta, 17 oveja, 18 sofá, 19 tren, 20 tv */
+const AI_SETS=[null,[15],[3,8,10,12,13,17],[1,2,4,5,6,7,9,11,14,16,18,19,20]];
+const AIE={seg:null,state:'idle',err:'',busy:false,lastT:0,dur:25,iv:0,cv:null,cx:null,tex:null,tw:0,th:0,have:false,sel:new Uint8Array(256),ts:0,msg:false,fn:0,over:null};
+function aiSel(){
+  AIE.sel.fill(0);
+  const set=AIE.over||AI_SETS[RTP.cls];
+  if(set)set.forEach(i=>AIE.sel[i]=1);else for(let i=1;i<=20;i++)AIE.sel[i]=1;
+}
+aiSel();
+AIE.tex=(()=>{
+  const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   return t;
 })();
-const plR=mkRT(RB.W,RB.H,F8);
-function rbBlur(src,passes){
-  let a=src;
-  for(let p=0;p<passes;p++){
-    const d=new Float32Array(4096);
-    for(let g=0;g<16;g++)for(let b=0;b<16;b++)for(let r=0;r<16;r++){
-      let s=0,w=0;
-      for(let dg=-1;dg<=1;dg++){const gg=g+dg;if(gg<0||gg>15)continue;
-        for(let db=-1;db<=1;db++){const bb=b+db;if(bb<0||bb>15)continue;
-          for(let dr=-1;dr<=1;dr++){const rr=r+dr;if(rr<0||rr>15)continue;
-            const k=Math.abs(dg)+Math.abs(db)+Math.abs(dr),wt=k===0?1:(k===1?.6:(k===2?.3:.15));
-            s+=a[gg*256+bb*16+rr]*wt;w+=wt;}}}
-      d[g*256+b*16+r]=s/w;
-    }
-    a=d;
-  }
-  return a;
-}
-function rbBuild(){
-  const ps=1+Math.round(RTP.reach/40);
-  const f=rbBlur(RB.fg,ps),b=rbBlur(RB.bg,ps);
-  let sf=0,sb=0,mf=0;
-  for(let i=0;i<4096;i++){sf+=f[i];sb+=b[i];if(f[i]>mf)mf=f[i];}
-  for(let i=0;i<4096;i++){
-    let p=0;
-    if(sf>0){
-      const fi=f[i]/sf;
-      if(sb>0){const bi=b[i]/sb;p=fi/(fi+bi+2e-4);}
-      else p=Math.min(1,fi/((mf/sf)*.15));
-    }
-    RB.px[i]=Math.round(clampN(p,0,1)*255);
-  }
-  gl.bindTexture(gl.TEXTURE_2D,RB.tex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
-  gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,256,16,gl.RED,gl.UNSIGNED_BYTE,RB.px);
-}
-function rbClearBrush(){RB.fg.fill(0);RB.bg.fill(0);RB.nf=RB.nb=0;RB.strokes=[];RB.pend=[];rbBuild();}
-function rbFlush(cur){
-  if(!RB.pend.length)return;
-  gl.bindFramebuffer(gl.FRAMEBUFFER,cur.fb);
-  for(const q of RB.pend){
-    const R=q.R,cx=Math.round(q.u*AW),cy=Math.round(q.v*AH);
-    const x0=clampN(cx-R,0,AW-1),y0=clampN(cy-R,0,AH-1),x1=clampN(cx+R,0,AW-1),y1=clampN(cy+R,0,AH-1);
-    const w=x1-x0+1,h=y1-y0+1,b=new Uint8Array(w*h*4);
-    gl.readPixels(x0,y0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,b);
-    const H=q.fg?RB.fg:RB.bg;let n=0;
-    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-      const dx=x+x0-cx,dy=y+y0-cy;if(dx*dx+dy*dy>R*R)continue;
-      const i=(y*w+x)*4;H[(b[i+1]>>4)*256+(b[i+2]>>4)*16+(b[i]>>4)]+=1;n++;
-    }
-    if(q.fg)RB.nf+=n;else RB.nb+=n;
-  }
-  RB.pend.length=0;rbBuild();
-}
-/* ---- spline: curva Catmull-Rom cerrada ---- */
-function rbCurve(pts){
-  const n=pts.length;if(n<3)return pts.map(p=>[p[0],p[1]]);
-  const seg=Math.max(2,Math.min(10,Math.floor(64/n))),out=[];
-  for(let i=0;i<n;i++){
-    const p0=pts[(i+n-1)%n],p1=pts[i],p2=pts[(i+1)%n],p3=pts[(i+2)%n];
-    for(let s=0;s<seg;s++){
-      const t=s/seg,t2=t*t,t3=t2*t;
-      const f=k=>.5*((2*p1[k])+(-p0[k]+p2[k])*t+(2*p0[k]-5*p1[k]+4*p2[k]-p3[k])*t2+(-p0[k]+3*p1[k]-3*p2[k]+p3[k])*t3);
-      out.push([f(0),f(1)]);
-    }
-  }
-  return out.slice(0,64);
-}
-function rbKx(){return (OW/OH)*RB.H/RB.W;}
-function rbXf(u,v,Pm){
-  const kx=rbKx(),X=u*RB.W*kx,Y=v*RB.H,dx=X-RB.cx,dy=Y-RB.cy;
-  return [(RB.cx+Pm.a*dx-Pm.b*dy+Pm.tx)/kx/RB.W,(RB.cy+Pm.b*dx+Pm.a*dy+Pm.ty)/RB.H];
-}
-function rbCenter(){
-  const kx=rbKx();let sx=0,sy=0;
-  RB.pts.forEach(p=>{sx+=p[0]*RB.W*kx;sy+=p[1]*RB.H;});
-  const n=Math.max(1,RB.pts.length);RB.cx=sx/n;RB.cy=sy/n;
-}
-function rbPoly(){
-  if(RB.pts.length<3){RB.pn=0;return;}
-  const c=rbCurve(RB.pts),ident=RB.S.a===1&&RB.S.b===0&&RB.S.tx===0&&RB.S.ty===0;
-  RB.pn=c.length;
-  for(let i=0;i<c.length;i++){const q=ident?c[i]:rbXf(c[i][0],c[i][1],RB.S);RB.poly[i*2]=q[0];RB.poly[i*2+1]=q[1];}
-}
-function rbBake(){
-  if(RB.pts.length&&(RB.S.a!==1||RB.S.b!==0||RB.S.tx!==0||RB.S.ty!==0))RB.pts=RB.pts.map(p=>rbXf(p[0],p[1],RB.S));
-  RB.P={a:1,b:0,tx:0,ty:0};RB.S={a:1,b:0,tx:0,ty:0};rbCenter();RB.key=false;
-}
-function rbSetTrk(v){
-  RB.trk=!!v;
-  if(RB.trk){rbBake();RB.needAnchor=true;RB.lost=false;RB.stat='';}
-  else{rbBake();RB.stat='';}
-}
-/* ---- planar tracking: Lucas-Kanade de similitud (escala, rotación, traslación) con pirámide ---- */
-function rbPyr(buf){
-  const W=RB.W,H=RB.H,l0=new Float32Array(W*H);
-  for(let i=0;i<W*H;i++)l0[i]=buf[i*4]/255;
-  const lv=[{w:W,h:H,d:l0}];
-  for(let l=1;l<3;l++){
-    const p=lv[l-1],w=p.w>>1,h=p.h>>1,d=new Float32Array(w*h);
-    for(let y=0;y<h;y++)for(let x=0;x<w;x++)d[y*w+x]=(p.d[2*y*p.w+2*x]+p.d[2*y*p.w+2*x+1]+p.d[(2*y+1)*p.w+2*x]+p.d[(2*y+1)*p.w+2*x+1])*.25;
-    lv.push({w,h,d});
-  }
-  return lv;
-}
-function rbInside(poly,x,y){
-  let ins=false;
-  for(let i=0,j=poly.length-1;i<poly.length;j=i++){
-    const a=poly[i],b=poly[j];
-    if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])ins=!ins;
-  }
-  return ins;
-}
-function rbAnchor(lv){
-  const kx=rbKx(),poly=rbCurve(RB.pts).map(p=>[p[0]*RB.W,p[1]*RB.H]);
-  rbCenter();RB.tpl=[];
-  for(let l=0;l<3;l++){
-    const L=lv[l],sc=1<<l,xs=[],ys=[],vs=[];
-    for(let j=1;j<L.h-1;j++)for(let i=1;i<L.w-1;i++){
-      const bx=(i+.5)*sc,by=(j+.5)*sc;
-      if(rbInside(poly,bx,by)){xs.push(bx*kx);ys.push(by);vs.push(L.d[j*L.w+i]);}
-    }
-    let step=1;if(xs.length>4500)step=Math.ceil(xs.length/4500);
-    const n=Math.floor(xs.length/step),T={n,x:new Float32Array(n),y:new Float32Array(n),v:new Float32Array(n)};
-    for(let k=0;k<n;k++){T.x[k]=xs[k*step];T.y[k]=ys[k*step];T.v[k]=vs[k*step];}
-    RB.tpl.push(T);
-  }
-  RB.key=RB.tpl[0].n>=60;
-  RB.P={a:1,b:0,tx:0,ty:0};RB.S={a:1,b:0,tx:0,ty:0};
-  if(!RB.key)RB.stat='Spline muy chica para seguir';
-}
-function rbSamp(L,x,y){
-  x=x<0?0:(x>L.w-1.001?L.w-1.001:x);y=y<0?0:(y>L.h-1.001?L.h-1.001:y);
-  const i=x|0,j=y|0,fx=x-i,fy=y-j,k=j*L.w+i,d=L.d;
-  return (d[k]*(1-fx)+d[k+1]*fx)*(1-fy)+(d[k+L.w]*(1-fx)+d[k+L.w+1]*fx)*fy;
-}
-function rbSolve4(A,b){
-  const n=4,M=[];for(let i=0;i<n;i++)M.push([A[i*4],A[i*4+1],A[i*4+2],A[i*4+3],b[i]]);
-  for(let i=0;i<n;i++){
-    let p=i;for(let r=i+1;r<n;r++)if(Math.abs(M[r][i])>Math.abs(M[p][i]))p=r;
-    if(Math.abs(M[p][i])<1e-12)return null;
-    const t=M[i];M[i]=M[p];M[p]=t;
-    for(let r=i+1;r<n;r++){const f=M[r][i]/M[i][i];for(let c=i;c<=n;c++)M[r][c]-=f*M[i][c];}
-  }
-  const x=[0,0,0,0];
-  for(let i=n-1;i>=0;i--){let s=M[i][n];for(let c=i+1;c<n;c++)s-=M[i][c]*x[c];x[i]=s/M[i][i];}
-  return x;
-}
-function rbTrack(lv){
-  const kx=rbKx(),p={a:RB.P.a,b:RB.P.b,tx:RB.P.tx,ty:RB.P.ty};let err=1,validFrac=0;
-  for(let l=2;l>=0;l--){
-    const T=RB.tpl[l];if(!T||T.n<30)continue;
-    const L=lv[l],sc=1<<l,iters=l===2?6:(l===1?4:3),n=T.n;
-    const sv=new Float32Array(n),sgx=new Float32Array(n),sgy=new Float32Array(n),ok=new Uint8Array(n);
-    for(let it=0;it<iters;it++){
-      let cnt=0,Im=0,Tm=0;
-      for(let k=0;k<n;k++){
-        const dx=T.x[k]-RB.cx,dy=T.y[k]-RB.cy;
-        const X=RB.cx+p.a*dx-p.b*dy+p.tx,Y=RB.cy+p.b*dx+p.a*dy+p.ty;
-        const fx=X/kx/sc-.5,fy=Y/sc-.5;
-        if(fx<1||fy<1||fx>L.w-2||fy>L.h-2){ok[k]=0;continue;}
-        ok[k]=1;cnt++;
-        sv[k]=rbSamp(L,fx,fy);
-        sgx[k]=(rbSamp(L,fx+1,fy)-rbSamp(L,fx-1,fy))*.5/sc/kx;
-        sgy[k]=(rbSamp(L,fx,fy+1)-rbSamp(L,fx,fy-1))*.5/sc;
-        Im+=sv[k];Tm+=T.v[k];
-      }
-      validFrac=cnt/n;
-      if(cnt<n*.4){err=1;break;}
-      Im/=cnt;Tm/=cnt;
-      const A=new Float64Array(16),bb=[0,0,0,0];let se=0;
-      for(let k=0;k<n;k++){
-        if(!ok[k])continue;
-        const dx=T.x[k]-RB.cx,dy=T.y[k]-RB.cy,gx=sgx[k],gy=sgy[k];
-        const J=[gx*dx+gy*dy,-gx*dy+gy*dx,gx,gy],r=(T.v[k]-Tm)-(sv[k]-Im);
-        se+=r*r;
-        for(let i=0;i<4;i++){bb[i]+=J[i]*r;for(let j=0;j<4;j++)A[i*4+j]+=J[i]*J[j];}
-      }
-      err=Math.sqrt(se/cnt);
-      for(let i=0;i<4;i++)A[i*5]+=1e-4*(A[i*5]+1e-6)+1e-9;
-      const d=rbSolve4(A,bb);if(!d)break;
-      p.a+=d[0];p.b+=d[1];p.tx+=d[2];p.ty+=d[3];
-      if(Math.abs(d[0])+Math.abs(d[1])<1e-4&&Math.abs(d[2])+Math.abs(d[3])<.02)break;
-    }
-  }
-  const s=Math.hypot(p.a,p.b);
-  const good=err<.17&&validFrac>.5&&s>.4&&s<2.5;
-  return{p,err,good};
-}
-function rbStep(){
-  const lv=RB.pyr=rbPyr(RB.buf);
-  if(RB.needAnchor){RB.needAnchor=false;rbAnchor(lv);return;}
-  if(!RB.key)return;
-  const r=rbTrack(lv);RB.err=r.err;
-  if(!r.good){RB.lost=true;RB.stat='Seguimiento dudoso · mantengo la última posición';return;}
-  RB.lost=false;RB.P=r.p;
-  const k=.8,S=RB.S;S.a+=(r.p.a-S.a)*k;S.b+=(r.p.b-S.b)*k;S.tx+=(r.p.tx-S.tx)*k;S.ty+=(r.p.ty-S.ty)*k;
-  RB.stat='Siguiendo · error '+r.err.toFixed(3);
-  if(Math.abs(r.p.a-1)>.3||Math.abs(r.p.b)>.35){RB.S=r.p;rbBake();rbAnchor(lv);}
-}
-function rbWantTrack(){return st.on.roto&&RTP.src>=2&&RB.trk&&RB.pts.length>=3;}
-function rbFrame(cur){
-  rbFlush(cur);
-  if(rbWantTrack()){
-    begin(P.lum8,plR,RB.W,RB.H);tex('uSm',cur.tex,0);draw3();
-    if(asyncRead('pl',plR.fb,RB.W,RB.H,RB.buf))rbStep();
+async function aiLoad(){
+  if(AIE.state!=='idle')return;
+  AIE.state='loading';
+  const T=window.__AI_TEST||{};
+  const lib=T.lib||'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3';
+  const model=T.model||'https://storage.googleapis.com/mediapipe-models/image_segmenter/deeplab_v3/float32/latest/deeplab_v3.tflite';
+  if(T.sel){AIE.over=T.sel;aiSel();}
+  try{
+    toast('Descargando el modelo de IA (una sola vez, ~3 MB)…');
+    const mod=await import(lib+'/vision_bundle.mjs');
+    const fs=await mod.FilesetResolver.forVisionTasks(lib+'/wasm');
+    const mk=d=>mod.ImageSegmenter.createFromOptions(fs,{baseOptions:{modelAssetPath:model,delegate:d},runningMode:'VIDEO',outputCategoryMask:true,outputConfidenceMasks:false});
+    try{AIE.seg=await mk('GPU');AIE.dev='GPU';}catch(e){AIE.seg=await mk('CPU');AIE.dev='CPU';}
+    AIE.state='ready';toast('IA lista: el Roto ahora detecta solo.');
+  }catch(e){
+    AIE.state='error';AIE.err=String(e&&e.message||e).slice(0,90);
+    toast('No pude cargar la IA ('+AIE.err+'). Uso «Fondo aprendido».');
   }
 }
-function rbMask(mn,cur){
-  rbPoly();
-  begin(P.rb,mn,AW,AH);tex('uCur',cur.tex,0);tex('uPm',maskP[1-mpi].tex,1);tex('uHist',RB.tex,2);
-  U('uRbM',RTP.src===2?1:(RTP.src===3?2:0));U('uPri',(trkBuf[2]/255>.004&&RB.nf>0)?1:0);U('uChat',RTP.chat/100);
-  U('uN',RB.pn);U('uFe',Math.max(.5,RTP.fe));U('uWide',RTP.wide);
-  gl.uniform2fv(loc('uPoly'),RB.poly);draw3();
+function aiReady(){return AIE.state==='ready'&&AIE.have;}
+function aiStatus(){
+  if(RTP.src===1)return 'Modo fondo aprendido: sal del cuadro un momento para que aprenda el fondo.';
+  if(AIE.state==='loading')return 'Descargando el modelo de IA… mientras tanto uso el fondo aprendido.';
+  if(AIE.state==='error')return 'La IA no cargó ('+AIE.err+'). Reviso la conexión y recargo la página; mientras tanto uso el fondo aprendido.';
+  if(AIE.state==='ready')return 'IA activa ('+AIE.dev+') · '+Math.round(AIE.dur)+' ms por detección · '+(AIE.dur>0?Math.round(Math.min(60,1000/Math.max(AIE.dur*1.5,16)))+' det/s':'');
+  return 'La IA se descarga al activar Roto.';
+}
+function aiFrame(s,t){
+  if(!st.on.roto||RTP.src!==0)return;
+  if(AIE.state==='idle'){aiLoad();return;}
+  if(AIE.state!=='ready'||AIE.busy||t-AIE.lastT<AIE.iv)return;
+  AIE.lastT=t;
+  const A=s.w/s.h,cw=256,ch=Math.max(64,Math.round(256/A));
+  if(!AIE.cv){AIE.cv=document.createElement('canvas');AIE.cx=AIE.cv.getContext('2d',{willReadFrequently:false});}
+  if(AIE.cv.width!==cw||AIE.cv.height!==ch){AIE.cv.width=cw;AIE.cv.height=ch;}
+  try{AIE.cx.drawImage(s.el,0,0,cw,ch);}catch(e){return;}
+  const t0=performance.now();
+  AIE.ts=Math.max(AIE.ts+1,Math.round(t0));AIE.busy=true;
+  try{
+    AIE.seg.segmentForVideo(AIE.cv,AIE.ts,r=>{
+      const m=r.categoryMask;if(!m)return;
+      const w=m.width,h=m.height,d=m.getAsUint8Array(),n=w*h,sel=AIE.sel;
+      if(!AIE.bin||AIE.bin.length!==n)AIE.bin=new Uint8Array(n);
+      const b=AIE.bin;for(let i=0;i<n;i++)b[i]=sel[d[i]]?255:0;
+      gl.bindTexture(gl.TEXTURE_2D,AIE.tex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+      if(AIE.tw!==w||AIE.th!==h){gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,w,h,0,gl.RED,gl.UNSIGNED_BYTE,b);AIE.tw=w;AIE.th=h;}
+      else gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,w,h,gl.RED,gl.UNSIGNED_BYTE,b);
+      AIE.have=true;AIE.fn++;
+    });
+  }catch(e){AIE.state='error';AIE.err=String(e&&e.message||e).slice(0,90);}
+  AIE.busy=false;
+  AIE.dur+=(performance.now()-t0-AIE.dur)*.3;
+  AIE.iv=Math.min(120,AIE.dur*.8);
+}
+function aiMask(mn,tx){
+  begin(P.ai,mn,AW,AH);tex('uAi',AIE.tex,0);tex('uPm',maskP[1-mpi].tex,1);U('uTx',tx);U('uChat',RTP.chat/100);draw3();
 }
 /* ---- sellos: congelan el recorte actual como capa fija ---- */
 const STP={rt:[],head:0,n:0,max:4,flat:true,op:100,shadow:40,auto:0,last:0,want:0};
@@ -2409,134 +2228,6 @@ function stampCap(imgTex,rotoSet){
   STP.head=(i+1)%STP.max;STP.n=Math.min(STP.n+1,STP.max);STP.last=now;
 }
 function stampClear(){STP.rt.forEach(freeRT);STP.rt=[];STP.n=0;STP.head=0;}
-/* ---- editor en pantalla (pincel y spline) ---- */
-const RBUI={ov:null,bar:null,ctx:null,timer:0,btns:[],stat:null,last:null};
-function rbRect(){return out.getBoundingClientRect();}
-function rbUV(e){const r=rbRect();return[clampN((e.clientX-r.left)/r.width,0,1),clampN(1-(e.clientY-r.top)/r.height,0,1)];}
-function rbEnsureUI(){
-  if(RBUI.ov)return;
-  const ov=document.createElement('canvas');ov.id='rbov';
-  ov.style.cssText='position:fixed;z-index:4;display:none;touch-action:none;cursor:crosshair';
-  document.body.append(ov);RBUI.ov=ov;RBUI.ctx=ov.getContext('2d');
-  const bar=H_('div','rbbar');
-  bar.style.cssText='position:fixed;z-index:5;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 66px);display:none;gap:6px;flex-wrap:wrap;justify-content:center;max-width:96vw';
-  const defs=[['＋ Sujeto',1],['− Fondo',2],['Spline',3],['↶ Punto',-1],['Listo',0]];
-  defs.forEach(d=>{
-    const b=H_('button','chip',d[0]);b.type='button';
-    b.addEventListener('click',()=>{
-      if(d[1]===-1){rbBake();RB.pts.pop();if(RB.trk)RB.needAnchor=true;rbDraw();return;}
-      rbSetTool(d[1]);
-    });
-    bar.append(b);RBUI.btns.push([b,d[1]]);
-  });
-  const stat=H_('div','hint','');stat.style.cssText='width:100%;text-align:center;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000;margin:0;font-size:12px';
-  bar.append(stat);RBUI.stat=stat;document.body.append(bar);RBUI.bar=bar;
-  const stop=e=>e.stopPropagation();
-  ['pointerdown','pointermove','pointerup','pointercancel'].forEach(n=>ov.addEventListener(n,stop));
-  ov.addEventListener('pointerdown',e=>{
-    ov.setPointerCapture(e.pointerId);RB.moved=false;
-    const [u,v]=rbUV(e);
-    if(RB.tool===1||RB.tool===2){
-      const fg=RB.tool===1;RB.strokes.push({fg,R:RB.rad,pts:[[u,v]]});RB.pend.push({u,v,fg,R:RB.rad});
-    }else if(RB.tool===3){
-      rbBake();
-      const r=rbRect();let best=-1,bd=26*26;
-      RB.pts.forEach((p,i)=>{const dx=(p[0]-u)*r.width,dy=(p[1]-v)*r.height*-1,d=dx*dx+dy*dy;if(d<bd){bd=d;best=i;}});
-      RB.drag=best;RBUI.down=[u,v];
-    }
-    rbDraw();
-  });
-  ov.addEventListener('pointermove',e=>{
-    if(!ov.hasPointerCapture(e.pointerId))return;
-    const [u,v]=rbUV(e);
-    if(RB.tool===1||RB.tool===2){
-      const s=RB.strokes[RB.strokes.length-1];if(!s)return;
-      const l=s.pts[s.pts.length-1],fg=RB.tool===1,dx=(u-l[0])*AW,dy=(v-l[1])*AH,dist=Math.hypot(dx,dy),step=Math.max(1,RB.rad*.6);
-      if(dist<step)return;
-      const n=Math.ceil(dist/step);
-      for(let i=1;i<=n;i++){const a=i/n,x=l[0]+(u-l[0])*a,y=l[1]+(v-l[1])*a;s.pts.push([x,y]);RB.pend.push({u:x,v:y,fg,R:RB.rad});}
-    }else if(RB.tool===3&&RB.drag>=0){
-      const d=RBUI.down;if(Math.hypot((u-d[0])*AW,(v-d[1])*AH)>1.5)RB.moved=true;
-      if(RB.moved){RB.pts[RB.drag]=[u,v];if(RB.trk)RB.needAnchor=true;}
-    }
-    rbDraw();
-  });
-  const up=e=>{
-    if(RB.tool===3){
-      const [u,v]=rbUV(e);
-      if(!RB.moved){
-        if(RB.drag>=0){
-          const t=performance.now();
-          if(RB.lastTap[0]===RB.drag&&t-RB.lastTap[1]<420){RB.pts.splice(RB.drag,1);RB.lastTap=[-1,0];}
-          else RB.lastTap=[RB.drag,t];
-        }else{
-          const n=RB.pts.length;let at=n;
-          if(n>=3){
-            let bd=1e9;
-            for(let i=0;i<n;i++){
-              const a=RB.pts[i],b=RB.pts[(i+1)%n],ex=b[0]-a[0],ey=b[1]-a[1],t=clampN(((u-a[0])*ex+(v-a[1])*ey)/Math.max(1e-9,ex*ex+ey*ey),0,1);
-              const rr=rbRect(),d=Math.hypot((u-(a[0]+ex*t))*rr.width,(v-(a[1]+ey*t))*rr.height);if(d<bd){bd=d;at=i+1;}
-            }
-            if(bd>22)at=n;
-          }
-          RB.pts.splice(at,0,[u,v]);
-          if(RTP.src<2){setP('ro.src',RB.nf>0?3:2);}
-        }
-      }
-      RB.drag=-1;if(RB.trk)RB.needAnchor=true;
-    }
-    rbDraw();
-  };
-  ov.addEventListener('pointerup',up);ov.addEventListener('pointercancel',up);
-  addEventListener('resize',()=>rbDraw());
-}
-function rbDraw(){
-  if(!RBUI.ov||RB.tool===0)return;
-  const r=rbRect(),ov=RBUI.ov,dpr=Math.min(2,window.devicePixelRatio||1);
-  ov.style.left=r.left+'px';ov.style.top=r.top+'px';ov.style.width=r.width+'px';ov.style.height=r.height+'px';
-  const W=Math.round(r.width*dpr),H=Math.round(r.height*dpr);
-  if(ov.width!==W||ov.height!==H){ov.width=W;ov.height=H;}
-  const c=RBUI.ctx;c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,r.width,r.height);
-  c.lineCap='round';c.lineJoin='round';
-  RB.strokes.forEach(s=>{
-    c.strokeStyle=s.fg?'rgba(70,255,120,.5)':'rgba(255,70,70,.5)';c.lineWidth=Math.max(3,2*s.R/AW*r.width);
-    c.beginPath();s.pts.forEach((p,i)=>{const x=p[0]*r.width,y=(1-p[1])*r.height;if(i)c.lineTo(x,y);else c.moveTo(x,y+.01);});c.stroke();
-  });
-  if(RB.pts.length){
-    rbPoly();
-    const ident=RB.S.a===1&&RB.S.b===0&&RB.S.tx===0&&RB.S.ty===0;
-    const xf=p=>ident?p:rbXf(p[0],p[1],RB.S);
-    if(RB.pts.length>=3){
-      c.beginPath();for(let i=0;i<RB.pn;i++){const x=RB.poly[i*2]*r.width,y=(1-RB.poly[i*2+1])*r.height;if(i)c.lineTo(x,y);else c.moveTo(x,y);}
-      c.closePath();c.fillStyle='rgba(79,227,255,.14)';c.fill();
-      c.lineWidth=3.5;c.strokeStyle='rgba(0,0,0,.55)';c.stroke();c.lineWidth=1.6;c.strokeStyle='#4fe3ff';c.stroke();
-    }
-    RB.pts.forEach((p,i)=>{
-      const q=xf(p),x=q[0]*r.width,y=(1-q[1])*r.height;
-      c.beginPath();c.arc(x,y,6.5,0,7);c.fillStyle=i===RB.drag?'#ff4fa3':'#fff';c.fill();c.lineWidth=2;c.strokeStyle='#05202b';c.stroke();
-    });
-  }
-}
-function rbSetTool(t){
-  rbEnsureUI();
-  RB.tool=t;RB.drag=-1;
-  const B=document.body.classList;
-  if(t>0){
-    if(!st.on.roto)setP('on.roto',true);
-    if((t===1||t===2)&&RTP.src===0)setP('ro.src',RB.pts.length>=3?3:1);
-    if(t===3&&RTP.src<2)setP('ro.src',RB.nf>0?3:2);
-    if(!B.contains('sheet-min')){B.add('sheet-min');RB.minAdded=true;}
-    RBUI.ov.style.display='block';RBUI.bar.style.display='flex';
-    clearInterval(RBUI.timer);RBUI.timer=setInterval(()=>{rbDraw();RBUI.stat.textContent=
-      RB.tool===3?(RB.pts.length<3?'Toca para poner puntos (mín. 3). Doble toque en un punto lo borra.':(RB.trk?(RB.stat||'Seguimiento listo'):'Spline fija · activa «Seguir spline» en Roto'))
-      :(RB.tool===1?'Pinta sobre el sujeto (verde)':'Pinta sobre el fondo (rojo)')+' · '+(RB.nf?('sujeto '+RB.nf):'')+(RB.nb?(' fondo '+RB.nb):'');},120);
-  }else{
-    RBUI.ov.style.display='none';RBUI.bar.style.display='none';clearInterval(RBUI.timer);
-    if(RB.minAdded){B.remove('sheet-min');RB.minAdded=false;}
-  }
-  RBUI.btns.forEach(([b,v])=>{if(v>=0)b.setAttribute('aria-pressed',v===t&&t>0?'true':'false');});
-  rbDraw();
-}
 
 /* ---------- DATAMOSH real: se quita el I-frame y los vectores de movimiento arrastran los píxeles viejos ---------- */
 const DM={res:6,gain:100,blk:0,rng:5,kf:10,kick:true,want:1,last:0,ms:[null,null],mi:0,w:0,h:0,idle:0};
@@ -3001,36 +2692,20 @@ function buildEffectSettings(box){
     b.append(H_('p','hint','Bloque, Luz y Movimiento (arriba) regulan el tamaño y la intensidad de los bloques. Rejilla marca el borde entre bloques.'));
   }));
   box.append(fxDetails('ROTO · AJUSTES',b=>{
-    sel(b,['ro.mode']);
-    sl(b,['ro.tol','ro.soft','ro.grow','ro.mem','ro.line','ro.ghost']);
-    b.append(H_('p','hint','COLLAGE (modo Collage): copias retrasadas del recorte, con borde de papel, sombra, tinte y temblor, al estilo de un collage de After Effects.'));
-    sel(b,['co.ecol']);sl(b,['co.n','co.step','co.spread','co.ang','co.tint','co.edge','co.shadow','co.jit']);
+    sel(b,['ro.src','ro.cls','ro.mode','ro.fill']);
+    const hs=H_('p','hint',aiStatus());hs.style.fontWeight='600';b.append(hs);
+    setInterval(()=>{if(hs.isConnected&&!document.hidden)hs.textContent=aiStatus();},700);
+    b.append(H_('p','hint','DETECCIÓN AUTOMÁTICA: una IA reconoce sola personas, animales (perro, gato, caballo, vaca, oveja, pájaro) y objetos (auto, bici, moto, sillón, silla, mesa, tv, botella, planta, bote, bus, tren, avión), sin pincel ni máscaras. «Qué detecta» filtra qué recortar. Lo que la IA no conoce se puede aislar con «Fondo aprendido».'));
+    sl(b,['ro.soft','ro.grow','ro.chat','ro.rrad','ro.edge','ro.dec','ro.line','ro.ghost']);
+    b.append(H_('p','hint','BORDE DE PRECISIÓN: la IA da la forma y el borde se ajusta a los bordes reales de la imagen en alta resolución. Suavidad = difuminado; Borde −/+ = achica o agranda; Menos vibración = estabiliza entre cuadros; Radio y Afinidad = cuánto se pega a los bordes de la imagen; Quitar halo = limpia el color del fondo en el contorno.'));
+    sl(b,['ro.tol','ro.mem']);
     const c=H_('div','chips wrap');mkChip(c,RI['ro.shad']);mkChip(c,RI['ro.cyc']);
     const nb=H_('button','chip','Rehacer fondo');nb.type='button';
     nb.addEventListener('click',()=>{st.reinit=true;st.frozen=false;toast('Fondo reiniciado: sal del cuadro un momento.');});c.append(nb);b.append(c);
-    b.append(H_('p','hint','FANTASMA reemplaza a la persona por una silueta lisa y deja la cámara en vivo detrás; Tono fantasma elige qué tan clara es. Los otros modos dejan a la persona u objeto aislado con el fondo del modo elegido (Fondo: oscuro / color / claro / cámara). Tolerancia = cuánto debe cambiar un píxel para contar como sujeto. Memoria = cuánto tarda en absorber como fondo lo que se queda quieto (0 = nunca). Sal del cuadro un momento para que aprenda el fondo limpio.'));
-  }));
-  box.append(fxDetails('ROTO PRO · PINCEL, SPLINE, SELLOS',b=>{
-    sel(b,['ro.src','ro.fill']);
-    const c1=H_('div','chips wrap');
-    [['＋ Pincel sujeto',1],['− Pincel fondo',2],['Spline',3]].forEach(d=>{
-      const bt=H_('button','chip',d[0]);bt.type='button';bt.addEventListener('click',()=>rbSetTool(d[1]));c1.append(bt);
-    });
-    b.append(c1);
-    b.append(H_('p','hint','PINCEL (como el Roto Brush de After Effects): pinta con el dedo sobre el sujeto (verde) y sobre el fondo (rojo). La app aprende los colores de cada trazo y recorta al sujeto en cada cuadro, siguiéndolo mientras se mueve. Cuantos más trazos en zonas difíciles, más exacto. «Listo» cierra el editor.'));
-    sl(b,['ro.rad','ro.reach','ro.wide']);
-    const c2=H_('div','chips wrap');
-    const cb=H_('button','chip','Borrar trazos');cb.type='button';cb.addEventListener('click',()=>{rbClearBrush();rbDraw();toast('Trazos borrados.');});c2.append(cb);
-    b.append(c2);
-    b.append(H_('p','hint','SPLINE (como Mocha): toca la imagen para poner puntos y cerrar una forma suave; arrastra un punto para moverlo, doble toque lo borra. Con «Seguir spline» la forma sigue al objeto con tracking de plano (traslación, escala y rotación). Con «Pincel + Spline», la spline limita dónde busca el pincel (Zona de búsqueda).'));
-    sl(b,['ro.fe']);
-    const c3=H_('div','chips wrap');mkChip(c3,RI['ro.trk']);
-    const ra=H_('button','chip','Re-anclar');ra.type='button';ra.addEventListener('click',()=>{if(RB.trk){rbBake();RB.needAnchor=true;toast('Anclada en este cuadro.');}});c3.append(ra);
-    const cs=H_('button','chip','Borrar spline');cs.type='button';cs.addEventListener('click',()=>{RB.pts=[];rbBake();rbPoly();rbDraw();});c3.append(cs);
-    b.append(c3);
-    b.append(H_('p','hint','BORDE: Suavidad borde (arriba) = difuminado; Borde −/+ = achica o agranda; Menos vibración = estabiliza el borde entre cuadros; Radio de refinado y Afinidad al borde = cuánto se pega el borde a los bordes reales de la imagen en alta resolución; Quitar halo = limpia el color del fondo que se cuela en el borde.'));
-    sl(b,['ro.chat','ro.rrad','ro.edge','ro.dec']);
-    b.append(H_('p','hint','SELLOS: «Sellar» congela el recorte actual como capa fija (hasta 4). Liso = silueta plana del color elegido; si no, queda la imagen recortada. Automático sella cada cierto tiempo (el sujeto deja siluetas a su paso). Necesita Roto activo.'));
+    b.append(H_('p','hint','Tolerancia y Memoria del fondo solo se usan en «Fondo aprendido». FANTASMA reemplaza al sujeto por una silueta lisa y deja la cámara en vivo detrás; Tono fantasma elige qué tan clara es.'));
+    b.append(H_('p','hint','COLLAGE (modo Collage): copias retrasadas del recorte, con borde de papel, sombra, tinte y temblor, al estilo de un collage de After Effects.'));
+    sel(b,['co.ecol']);sl(b,['co.n','co.step','co.spread','co.ang','co.tint','co.edge','co.shadow','co.jit']);
+    b.append(H_('p','hint','SELLOS: «Sellar» congela el recorte actual como capa fija (hasta 4). Liso = silueta plana del color elegido; si no, queda la imagen recortada. Automático sella cada cierto tiempo y el sujeto deja siluetas a su paso. Necesita Roto activo.'));
     const c4=H_('div','chips wrap');
     const sb=H_('button','chip','Sellar ahora');sb.type='button';sb.addEventListener('click',()=>{if(!st.on.roto){toast('Activa Roto primero.');return;}STP.want=1;});
     const sc=H_('button','chip','Quitar sellos');sc.type='button';sc.addEventListener('click',stampClear);
@@ -4159,7 +3834,7 @@ try{
   if(sessionStorage.getItem('rl.reload')==='1'){sessionStorage.removeItem('rl.reload');const d=JSON.parse(stGet(LKEY)||'null');if(d&&applyState(d))toast('El contexto gráfico se perdió; se restauraron tus ajustes.');}
 }catch(e){}
 setInterval(saveLast,6000);
-window.__rl={st,RB,rbPyr,rbAnchor,rbTrack,rbKx,rbSetTool,rbDraw,STP,stampClear,CO,SU,BX,SL,FL,RTP,slotsN:()=>slots.map(s=>s.live?"L":"F").join(""),slSpawn,st,render,AU,AUD,EF,FX,FXE,MOD,REG,RI,setP,getP,GEO,GF,spawn,auUpdate,applyState,snapshotState,randomize,FACT,P,gl,RND,PROFILES,DESTS,SRCS,newConn,renderMatrix,showTab,TAB,Q,resetAll,
+window.__rl={st,AIE,aiLoad,aiSel,STP,stampClear,CO,SU,BX,SL,FL,RTP,slotsN:()=>slots.map(s=>s.live?"L":"F").join(""),slSpawn,st,render,AU,AUD,EF,FX,FXE,MOD,REG,RI,setP,getP,GEO,GF,spawn,auUpdate,applyState,snapshotState,randomize,FACT,P,gl,RND,PROFILES,DESTS,SRCS,newConn,renderMatrix,showTab,TAB,Q,resetAll,
   glErr:()=>gl.getError(),sizes:()=>({RW,RH,RS,ring:!!RG.rt}),lost:()=>LOST};
 })();
 </script>
