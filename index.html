@@ -312,6 +312,41 @@ body.ui-off #zoombar{bottom:max(22px,env(safe-area-inset-bottom,0px))}
   #toast{top:8px}
 }
 }
+
+/* ===== rack de efectos ===== */
+.tabs{gap:2px;justify-content:space-between}
+.tab{flex:1 1 0;min-width:0;padding:0 2px;text-align:center;font-size:12.5px}
+.rk-pills{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding:1px 1px 4px;margin:0 -2px}
+.rk-pills::-webkit-scrollbar{display:none}
+.rk-pills .chip{min-height:32px;padding:0 12px;font-size:12.5px}
+.mod{border:1px solid rgba(40,60,90,.38);border-radius:16px;background:linear-gradient(180deg,rgba(255,255,255,.9),rgba(228,237,248,.82));box-shadow:inset 0 1px 0 #fff,0 1px 2px rgba(0,30,80,.16);overflow:hidden;transition:border-color .15s,box-shadow .15s}
+.mod[hidden]{display:none}
+.mod.on{border-color:#1b5fb3;box-shadow:inset 0 1px 0 #fff,0 0 0 1px rgba(30,123,240,.5),0 2px 8px rgba(20,90,200,.22)}
+.mod.open{box-shadow:inset 0 1px 0 #fff,0 0 0 1px rgba(30,123,240,.35),0 4px 14px rgba(0,30,80,.18)}
+.mod.glob{background:linear-gradient(180deg,rgba(240,246,255,.92),rgba(214,228,246,.85))}
+.mh{display:flex;align-items:center;gap:11px;min-height:56px;padding:6px 14px;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+.mh:focus-visible{outline:2px solid #1e7bf0;outline-offset:-2px}
+.mt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.mt b{font:700 14px/1.2 var(--sans);color:#1c2b3f;text-shadow:var(--etch)}
+.mt small{font:400 11px/1.3 var(--sans);color:#5b6b80;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mod.on .mt b{color:#0f4fa8}
+.sw{flex:none;width:48px;height:29px;border-radius:15px;border:1px solid rgba(40,60,90,.5);background:linear-gradient(180deg,#b9c6d8,#d6deea);box-shadow:inset 0 2px 4px rgba(0,20,60,.35),0 1px 0 #fff;position:relative;padding:0;transition:background .15s,border-color .15s}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:23px;height:23px;border-radius:50%;border:1px solid #7384a0;background:radial-gradient(circle at 50% 28%,#fff 0%,#f1f5fb 40%,#c9d4e3 100%);box-shadow:0 2px 3px rgba(0,20,60,.45);transition:transform .16s cubic-bezier(.3,.8,.3,1)}
+.sw[aria-pressed="true"]{background:var(--gel);border-color:#1b5fb3}
+.sw[aria-pressed="true"]::after{transform:translateX(19px)}
+.dots{flex:none;display:flex;gap:4px;width:48px;justify-content:center}
+.dots i{width:10px;height:10px;border-radius:50%;background:#c4cfdd;border:1px solid rgba(40,60,90,.4);box-shadow:inset 0 1px 1px rgba(0,20,60,.3)}
+.dots i.on{background:var(--gel);border-color:#1b5fb3}
+.chev{flex:none;width:9px;height:9px;border-right:2px solid #5b6b80;border-bottom:2px solid #5b6b80;transform:rotate(45deg);margin:0 3px 3px 0;transition:transform .18s}
+.mod.open .chev{transform:rotate(-135deg);margin:3px 3px 0 0}
+.mb{padding:10px 14px 14px;display:flex;flex-direction:column;gap:11px;border-top:1px solid rgba(40,60,90,.2);background:rgba(255,255,255,.35)}
+.mb[hidden],.subpane[hidden]{display:none}
+.subpane{display:flex;flex-direction:column;gap:10px}
+.subtabs{display:flex;gap:3px;padding:3px;border-radius:12px;background:rgba(30,60,110,.12);box-shadow:inset 0 1px 2px rgba(0,20,60,.2)}
+.subtabs button{flex:1 1 0;min-width:0;min-height:30px;padding:0 6px;border:0;border-radius:9px;background:none;font:600 12px var(--sans);color:#33455c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.subtabs button[aria-selected="true"]{background:linear-gradient(180deg,#fff,#e6eef9);color:#0f5fd0;box-shadow:0 1px 2px rgba(0,30,80,.3),inset 0 1px 0 #fff}
+.rk-empty{text-align:center;padding:18px 8px}
+#tp-effects{gap:10px}
 </style>
 
 <div id="app">
@@ -336,7 +371,6 @@ body.ui-off #zoombar{bottom:max(22px,env(safe-area-inset-bottom,0px))}
       <div class="tp" id="tp-generative" role="tabpanel" hidden></div>
       <div class="tp" id="tp-audio" role="tabpanel" hidden></div>
       <div class="tp" id="tp-modulation" role="tabpanel" hidden></div>
-      <div class="tp" id="tp-fxlab" role="tabpanel" hidden></div>
       <div class="tp" id="tp-presets" role="tabpanel" hidden></div>
     </div>
     <div class="inner foot">
@@ -626,6 +660,8 @@ void main(){
   float p=texelFetch(uPm,ivec2(gl_FragCoord.xy),0).r;
   o=vec4(mix(p,a,mix(.7,.3,uChat)),0.,0.,1.);
 }`;
+const YUVG=`vec3 toY(vec3 c){float y=dot(c,vec3(.299,.587,.114));return vec3(y,(c.b-y)*.564+.5,(c.r-y)*.713+.5);}
+vec3 fromY(vec3 v){float y=v.x,cb=v.y-.5,cr=v.z-.5;return clamp(vec3(y+1.403*cr,y-.344*cb-.714*cr,y+1.773*cb),0.,1.);}`;
 SRC.mv=`
 uniform sampler2D uCur,uPrev,uPmv;uniform float uK,uR,uLam,uIn;
 float L(sampler2D t,vec2 p){return texture(t,p/vec2(216.,384.)).a;}
@@ -660,47 +696,136 @@ void main(){
   bm=mix(bm,pv,uIn);
   o=vec4(clamp((bm+8.)/16.,0.,1.),clamp(bs/12.*4.,0.,1.),1.);
 }`;
-SRC.mosh=`
-uniform sampler2D uD,uMV,uImg;uniform float uGain,uRs,uSoft;
+SRC.yuv=`uniform sampler2D uImg;
+${YUVG}
+void main(){o=vec4(toY(texture(uImg,vUv).rgb),1.);}`;
+SRC.mvr=`
+uniform sampler2D uC,uP,uVc;uniform float uK,uSplit;
+float cl[16];vec2 po[16];vec2 c0;
+float Lm(sampler2D t,vec2 p){return texture(t,p/vec2(432.,768.)).r;}
+float sadAt(vec2 d){float a=0.;for(int s=0;s<16;s++)a+=abs(cl[s]-Lm(uP,c0+po[s]+d));return a;}
+vec2 pvec(ivec2 cell){return (texelFetch(uVc,clamp(cell,ivec2(0),ivec2(53,95)),0).rg*16.-8.)*2.;}
 void main(){
-  ivec2 sz=textureSize(uD,0);
-  ivec2 cell=clamp(ivec2(vUv*vec2(textureSize(uMV,0))),ivec2(0),textureSize(uMV,0)-1);
-  vec2 d=texelFetch(uMV,cell,0).rg*16.-8.;
-  vec2 pxs=vec2(sz)/vec2(216.,384.);
-  vec2 off=d*uGain*pxs;
+  ivec2 g=ivec2(gl_FragCoord.xy);int k=int(uK);
+  ivec2 cell=((g/2)/k)*k;
+  c0=(vec2(g)+.5)*4.;
+  for(int s=0;s<16;s++){po[s]=vec2(float(s%4),float(s/4))-1.5;cl[s]=Lm(uC,c0+po[s]);}
+  vec2 vp=pvec(cell);
+  float cP=sadAt(vp);
+  vec2 bv=vp;float bc=cP;
+  vec2 nb[5];nb[0]=pvec(cell+ivec2(k,0));nb[1]=pvec(cell-ivec2(k,0));nb[2]=pvec(cell+ivec2(0,k));nb[3]=pvec(cell-ivec2(0,k));nb[4]=vec2(0.);
+  for(int i=0;i<5;i++){float c=sadAt(nb[i])+.003*length(nb[i]-vp)-(i==4?.06:0.);if(c<bc){bc=c;bv=nb[i];}}
+  vec2 c1=bv;
+  for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){if(dx==0&&dy==0)continue;vec2 d=c1+vec2(float(dx),float(dy));float c=sadAt(d);if(c<bc){bc=c;bv=d;}}
+  c1=bv;
+  for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){if(dx==0&&dy==0)continue;vec2 d=c1+vec2(float(dx),float(dy))*.5;float c=sadAt(d);if(c<bc){bc=c;bv=d;}}
+  c1=bv;
+  for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){if(dx==0&&dy==0)continue;vec2 d=c1+vec2(float(dx),float(dy))*.25;float c=sadAt(d);if(c<bc){bc=c;bv=d;}}
+  float acc=bc<cP-(1.-uSplit)*1.6?1.:0.;
+  vec2 v=acc>.5?bv:vp;float e=acc>.5?bc:cP;
+  o=vec4(clamp((v*.5+8.)/16.,0.,1.),clamp(e/16.*4.,0.,1.),acc);
+}`;
+SRC.mosh=`
+uniform sampler2D uRef,uV,uImg;uniform vec2 uPx;uniform float uGain,uRot,uJit,uVq,uSoft,uC420,uTm,uRs;
+${YUVG}
+float hh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+void main(){
+  ivec2 vs=textureSize(uV,0);
+  ivec2 cell=clamp(ivec2(vUv*vec2(vs)),ivec2(0),vs-1);
+  vec2 d=texelFetch(uV,cell,0).rg*16.-8.;
+  d*=uGain;
+  float cr=cos(uRot),sr=sin(uRot);d=vec2(cr*d.x-sr*d.y,sr*d.x+cr*d.y);
+  if(uJit>0.){vec2 h=vec2(hh(vec2(cell)+floor(uTm*10.)),hh(vec2(cell).yx+7.+floor(uTm*10.)))-.5;d+=h*uJit*4.;}
+  if(uVq>.01)d=floor(d/uVq+.5)*uVq;
+  vec2 fp=gl_FragCoord.xy+d*uPx/vec2(216.,384.);
   vec3 pv;
-  if(uSoft>.5)pv=texture(uD,(gl_FragCoord.xy+off)/vec2(sz)).rgb;
-  else pv=texelFetch(uD,clamp(ivec2(gl_FragCoord.xy)+ivec2(floor(off+.5)),ivec2(0),sz-1),0).rgb;
-  vec3 cu=texture(uImg,vUv).rgb;
+  if(uSoft>.5)pv.x=texture(uRef,fp/uPx).r;
+  else pv.x=texelFetch(uRef,clamp(ivec2(floor(fp)),ivec2(0),ivec2(uPx)-1),0).r;
+  vec2 cp=uC420>.5?(floor(fp/2.)*2.+1.):fp;
+  pv.yz=texture(uRef,cp/uPx).gb;
+  vec3 cu=toY(texture(uImg,vUv).rgb);
   o=vec4(mix(pv,cu,uRs),1.);
 }`;
-SRC.dcr=`
-uniform sampler2D uP,uImg;
+SRC.mres=`
+uniform sampler2D uP,uImg,uV;uniform float uIT;uniform vec2 uPx;
+${YUVG}
 void main(){
-  vec2 sz=vec2(textureSize(uP,0));
-  vec2 base=floor(gl_FragCoord.xy)*8.;
-  vec3 s=vec3(0.);float e=0.;
-  for(int i=0;i<4;i++)for(int j=0;j<4;j++){
-    vec2 q=(base+vec2(float(i),float(j))*2.+1.)/sz;
-    vec3 d=texture(uImg,q).rgb-texture(uP,q).rgb;s+=d;e+=abs(dot(d,vec3(.333)));
-  }
-  o=vec4(s/16.,e/16.);
+  vec3 cy=toY(texture(uImg,vUv).rgb);vec3 pr=texture(uP,vUv).rgb;
+  ivec2 mb=ivec2(gl_FragCoord.xy)/8;
+  float err=texture(uV,(vec2(mb)*8.+4.)/uPx).b;
+  float intra=(uIT<.99&&err>uIT)?1.:0.;
+  vec3 base=intra>.5?vec3(.5):pr;
+  o=vec4(cy-base,intra);
 }`;
-SRC.mrs=`
-uniform sampler2D uP,uImg,uDc,uMV;uniform float uDcK,uCk,uIT,uVis;
+SRC.mtr=`
+uniform sampler2D uP,uR;uniform vec2 uPx;uniform float uQs,uQc,uRG,uCk,uC420;
+const float AB[16]=float[16](.5,.5,.5,.5,.6533,.2706,-.2706,-.6533,.5,-.5,-.5,.5,.2706,-.6533,.6533,-.2706);
+vec3 tr4(vec3 r[16],int ux,int uy,vec3 qs){
+  vec3 t1[16];
+  for(int y=0;y<4;y++)for(int u=0;u<4;u++){vec3 s=vec3(0.);for(int x=0;x<4;x++)s+=AB[u*4+x]*r[y*4+x];t1[y*4+u]=s;}
+  vec3 rec=vec3(0.);
+  for(int v=0;v<4;v++)for(int u=0;u<4;u++){
+    vec3 c=vec3(0.);for(int y=0;y<4;y++)c+=AB[v*4+y]*t1[y*4+u];
+    vec3 q=qs*(1.+.28*float(u+v));
+    c=sign(c)*floor(abs(c)/q+.1667)*q;
+    rec+=c*AB[u*4+ux]*AB[v*4+uy];
+  }
+  return rec;
+}
 void main(){
-  ivec2 b=ivec2(gl_FragCoord.xy)/8;
-  vec4 dc=texelFetch(uDc,clamp(b,ivec2(0),textureSize(uDc,0)-1),0);
-  vec3 pr=texture(uP,vUv).rgb;
-  float y=dot(dc.rgb,vec3(.299,.587,.114));vec3 ch=dc.rgb-vec3(y);
-  vec3 r=pr+(vec3(y)+ch*(1.-uCk))*uDcK;
-  vec3 cu=texture(uImg,vUv).rgb;
-  r=mix(r,cu,step(uIT,dc.a)*step(uIT,.99));
+  ivec2 p=ivec2(gl_FragCoord.xy);
+  ivec2 b=(p/4)*4;ivec2 u=p-b;
+  float intra=texelFetch(uR,p,0).a;
+  vec3 pr=texelFetch(uP,p,0).rgb;
+  vec3 base=intra>.5?vec3(.5):pr;
+  ivec2 mx=ivec2(uPx)-1;
+  vec3 r[16];
+  for(int y=0;y<4;y++)for(int x=0;x<4;x++)r[y*4+x]=texelFetch(uR,clamp(b+ivec2(x,y),ivec2(0),mx),0).rgb;
+  vec3 qs=vec3(uQs,uQc,uQc);
+  vec3 rec=tr4(r,u.x,u.y,qs);
+  if(uC420>.5){
+    ivec2 b8=(p/8)*8;ivec2 cu=(p-b8)/2;
+    vec3 rc[16];
+    for(int y=0;y<4;y++)for(int x=0;x<4;x++)rc[y*4+x]=texture(uR,(vec2(b8)+vec2(float(x),float(y))*2.+1.)/uPx).rgb;
+    vec3 rc2=tr4(rc,cu.x,cu.y,qs);
+    rec.yz=rc2.yz;
+  }
+  vec3 o3=base+vec3(rec.x,rec.y*(1.-uCk),rec.z*(1.-uCk))*uRG;
+  o=vec4(o3,1.);
+}`;
+SRC.mdb=`
+uniform sampler2D uP;uniform float uDir,uAl,uBe,uTc;uniform vec2 uPx;
+vec3 fe(ivec2 q){return texelFetch(uP,clamp(q,ivec2(0),ivec2(uPx)-1),0).rgb;}
+void main(){
+  ivec2 p=ivec2(gl_FragCoord.xy);
+  ivec2 st=uDir<.5?ivec2(1,0):ivec2(0,1);
+  int c=uDir<.5?p.x:p.y;int e=c-(c/4)*4;
+  vec3 v=fe(p);
+  if(e==0||e==3){
+    ivec2 qP=e==0?p:p+st;ivec2 pP=qP-st;
+    vec3 p0=fe(pP),q0=fe(qP),p1=fe(pP-st),q1=fe(qP+st);
+    if(abs(q0.x-p0.x)<uAl&&abs(p1.x-p0.x)<uBe&&abs(q1.x-q0.x)<uBe){
+      vec3 dl=clamp(((q0-p0)*4.+(p1-q1))/8.,-uTc,uTc);
+      v=e==0?q0-dl:p0+dl;
+    }
+  }
+  o=vec4(v,1.);
+}`;
+SRC.yrgb=`
+uniform sampler2D uP,uV;uniform float uVis;uniform vec2 uPx;
+${YUVG}
+void main(){
+  vec3 r=fromY(texture(uP,vUv).rgb);
   if(uVis>.5){
-    ivec2 cell=clamp(ivec2(vUv*vec2(textureSize(uMV,0))),ivec2(0),textureSize(uMV,0)-1);
-    vec2 d=texelFetch(uMV,cell,0).rg*16.-8.;float m=clamp(length(d)*.35,0.,1.);
+    ivec2 vs=textureSize(uV,0);
+    ivec2 cell=clamp(ivec2(vUv*vec2(vs)),ivec2(0),vs-1);
+    vec4 vv=texelFetch(uV,cell,0);
+    vec2 d=vv.rg*16.-8.;float m=clamp(length(d)*.35,0.,1.);
     vec3 hc=.5+.5*cos(6.2832*(atan(d.y,d.x)/6.2832+vec3(0.,.33,.67)));
-    r=mix(r,hc,m*.65);
+    r=mix(r,hc,m*.6);
+    vec2 f=fract(vUv*vec2(vs));vec2 ed=min(f,1.-f)*uPx/vec2(vs);
+    float ln=1.-smoothstep(.4,1.2,min(ed.x,ed.y));
+    r=mix(r,vec3(1.),ln*(vv.a>.5?.85:.15));
   }
   o=vec4(r,1.);
 }`;
@@ -747,67 +872,124 @@ void main(){
 SRC.slcopy=`uniform sampler2D uImg;void main(){o=texture(uImg,vUv);}`;
 SRC.modu=`
 uniform sampler2D uImg,uL;
-uniform float uMd,uN,uPh,uD,uTh,uLp,uOr,uDr,uInv,uOp,uCol;uniform vec3 uCh;
-float Lv(vec2 q,int c){
-  vec3 t=textureLod(uL,uOr>.5?q.yx:q,uLp).rgb;
-  return c<0?dot(t,vec3(.299,.587,.114)):(c==0?t.r:(c==1?t.g:t.b));
-}
-float lineMode(vec2 q,float ph,int c){
-  float y=q.y*uN+ph,k0=floor(y);float best=0.;
-  int M=int(min(7.,ceil(uD)+1.));
+uniform float uMd,uN,uPh,uD,uTh,uLp,uOr,uDr,uInv,uOp,uCs,uFr,uRa,uHide,uOpq,uBg,uSp,uT;uniform vec3 uCh,uTint;
+vec3 Lt(vec2 q){return textureLod(uL,uOr>.5?q.yx:q,uLp).rgb;}
+float Lc(vec3 t,int c){return c<0?dot(t,vec3(.299,.587,.114)):(c==0?t.r:(c==1?t.g:t.b));}
+vec3 hueN(vec3 t){return t/(max(t.r,max(t.g,t.b))+.001);}
+float lineMode(vec2 q,float ph,int c,int M,out vec3 col){
+  float y=q.y*uN+ph,k0=floor(y);
+  float thE=max(uTh,.8/uSp);
+  float best=0.;col=vec3(1.);
+  float kb=1e9,db=9.,lb=0.;vec3 cbb=vec3(1.);
   for(int m=-7;m<=7;m++){
     if(abs(m)>M)continue;
     float k=k0+float(m);
-    float l=Lv(vec2(q.x,(k+.5-ph)/uN),c);
-    float yd=k+.5+uDr*uD*l;
+    vec2 hp=vec2(q.x,(k+.5-ph)/uN);
+    vec3 t=Lt(hp);float l=Lc(t,c);
+    float rip=uRa*sin(6.2832*(q.x*uFr+ph*3.+k*.37))*l;
+    float yd=k+.5+uDr*(uD*l+rip);
     float d=abs(y-yd);
-    best=max(best,smoothstep(uTh,uTh*.2,d)*(.3+.7*l));
+    float vis=uHide>.5?smoothstep(.02,.16,l):1.;
+    float lv=(.3+.7*l)*vis;
+    if(uOpq>.5){
+      if(yd>y-thE&&k<kb){kb=k;db=d;lb=lv;cbb=hueN(t);}
+    }else{
+      float v=smoothstep(thE,thE*.2,d)*lv;
+      if(v>best){best=v;col=hueN(t);}
+    }
   }
+  if(uOpq>.5){if(kb<1e8){best=smoothstep(thE,thE*.2,db)*lb;col=cbb;}}
   return best;
 }
-float fmMode(vec2 q,float ph,int c){
-  float l=Lv(q,c);
-  float v=q.y*uN+ph+uDr*uD*.6*l;
+float fmMode(vec2 q,float ph,int c,out vec3 col){
+  vec3 t=Lt(q);float l=Lc(t,c);col=hueN(t);
+  float rip=uRa*.5*sin(6.2832*(q.x*uFr+ph*3.))*l;
+  float v=q.y*uN+ph+uDr*(uD*.6*l+rip);
   float s=.5+.5*cos(6.2832*v);
-  float thr=1.-clamp(uTh,.06,1.)*.5;
-  return smoothstep(thr-.05,thr+.05,s)*(.55+.45*l);
+  float thr=1.-clamp(max(uTh,.8/uSp),.06,1.)*.5;
+  float vis=uHide>.5?smoothstep(.02,.16,l):1.;
+  return smoothstep(thr-.05,thr+.05,s)*(.55+.45*l)*vis;
 }
-float mo(vec2 q,float ph,int c){return uMd<.5?lineMode(q,ph,c):fmMode(q,ph,c);}
+float mo(vec2 q,float ph,int c,int M,out vec3 col){return uMd<.5?lineMode(q,ph,c,M,col):fmMode(q,ph,c,col);}
 void main(){
   vec2 q=uOr>.5?vec2(vUv.y,vUv.x):vUv;
-  vec3 r;
-  if(uCol<.5)r=vec3(mo(q,uPh,-1));
-  else r=vec3(mo(q,uPh,0),mo(q,uPh+.33,1),mo(q,uPh+.66,2));
+  vec3 r,col;vec3 cd;
+  if(uCs>.5&&uCs<1.5){
+    int M=int(min(4.,ceil(uD)+1.));
+    r=vec3(mo(q,uPh,0,M,cd),mo(q,uPh+.33,1,M,cd),mo(q,uPh+.66,2,M,cd));
+  }else{
+    int M=int(min(7.,ceil(uD+uRa)+1.));
+    float v=mo(q,uPh,-1,M,col);
+    r=uCs<.5?vec3(v):(uCs<2.5?col*v:uTint*v);
+  }
   r*=uCh;
+  vec3 img=texture(uImg,vUv).rgb;
+  r=r+img*uBg*(1.-clamp(max(r.r,max(r.g,r.b)),0.,1.));
   if(uInv>.5)r=1.-r;
-  o=vec4(mix(texture(uImg,vUv).rgb,r,uOp),1.);
+  o=vec4(mix(img,r,uOp),1.);
 }`;
 SRC.dpest=`
-uniform sampler2D uCur,uPd,uMask,uMot;uniform float uWp,uWs,uWf,uWm,uRt,uInit;
+uniform sampler2D uCur,uPd,uMask,uFl;uniform float uWp,uWs,uWf,uWm,uWh,uRt,uInit;
 void main(){
   vec2 t=1./vec2(216.,384.);
-  float sh=0.;
+  float sh=0.,sh2=0.;
   for(int i=-2;i<=2;i++)for(int j=-2;j<=2;j++){
     vec2 q=vUv+vec2(float(i),float(j))*t*2.5;
     float l=texture(uCur,q).a;
     float n=(texture(uCur,q+vec2(t.x*1.5,0.)).a+texture(uCur,q-vec2(t.x*1.5,0.)).a+texture(uCur,q+vec2(0.,t.y*1.5)).a+texture(uCur,q-vec2(0.,t.y*1.5)).a)*.25;
     sh+=abs(l-n);
+    float l2=textureLod(uCur,q,1.5).a;
+    float n2=(textureLod(uCur,q+vec2(t.x*4.,0.),1.5).a+textureLod(uCur,q-vec2(t.x*4.,0.),1.5).a+textureLod(uCur,q+vec2(0.,t.y*4.),1.5).a+textureLod(uCur,q-vec2(0.,t.y*4.),1.5).a)*.25;
+    sh2+=abs(l2-n2);
   }
-  sh=smoothstep(.004,.05,sh/25.);
+  sh=max(smoothstep(.004,.05,sh/25.),.8*smoothstep(.003,.035,sh2/25.));
   float pr=1.-vUv.y;
   float ms=texture(uMask,vUv).r;
-  float mt=smoothstep(.03,.25,texture(uMot,vUv).r);
-  float w=uWp+uWs+uWf+uWm+.0001;
-  float est=(uWp*pr+uWs*ms+uWf*sh+uWm*mt)/w;
+  vec4 f=texture(uFl,vUv);vec2 v=f.rg*16.-8.;vec2 vm=textureLod(uFl,vUv,6.).rg*16.-8.;
+  float mt=smoothstep(.3,2.,length(v-vm))*(1.-smoothstep(.35,.8,f.b));
+  vec3 cl=textureLod(uCur,vUv,1.).rgb;
+  float sat=max(cl.r,max(cl.g,cl.b))-min(cl.r,min(cl.g,cl.b));
+  float lc=abs(lum(cl)-textureLod(uCur,vUv,4.).a);
+  float hz=smoothstep(.02,.45,sat*1.6+lc*3.);
+  float w=uWp+uWs+uWf+uWm+uWh+.0001;
+  float est=(uWp*pr+uWs*ms+uWf*sh+uWm*mt+uWh*hz)/w;
   float pd=texture(uPd,vUv).r;
-  o=vec4(mix(pd,est,uInit>.5?1.:uRt));
+  float al=uInit>.5?1.:uRt+(1.-uRt)*smoothstep(.18,.45,abs(est-pd));
+  o=vec4(mix(pd,est,al));
+}`;
+SRC.dprf=`
+uniform sampler2D uCur,uD;uniform float uRad,uSg;
+void main(){
+  vec2 t=uRad/vec2(216.,384.);vec3 c=texture(uCur,vUv).rgb;float a=0.,ws=0.;
+  for(int k=0;k<12;k++){
+    vec2 q=k==0?vec2(0.):vec2(cos(float(k)*2.399),sin(float(k)*2.399))*sqrt(float(k)/11.)*3.;
+    vec3 cc=texture(uCur,vUv+q*t).rgb;vec3 dd=cc-c;
+    float w=exp(-dot(dd,dd)*uSg)*exp(-dot(q,q)*.05);
+    a+=texture(uD,vUv+q*t).r*w;ws+=w;
+  }
+  o=vec4(a/ws);
 }`;
 SRC.dpmap=`
-uniform sampler2D uImg,uD;uniform float uMd,uCon,uEd,uBands,uMix,uAmt,uT,uInv;
+uniform sampler2D uImg,uD;uniform vec2 uPx;
+uniform float uMd,uCon,uEd,uBands,uMix,uAmt,uT,uInv,uAuto,uNr,uFr,uGm,uCm,uFoc,uFrg,uBl,uAf,uIso,uPip;
+float gM;
+vec3 grad5(float x,vec3 a,vec3 b,vec3 c,vec3 d,vec3 e){x=clamp(x,0.,1.)*4.;return x<1.?mix(a,b,x):(x<2.?mix(b,c,x-1.):(x<3.?mix(c,d,x-2.):mix(d,e,x-3.)));}
 vec3 turbo(float x){x=clamp(x,0.,1.);
   return clamp(vec3(.13+4.6*x-42.*x*x+110.*x*x*x-110.*x*x*x*x+40.*x*x*x*x*x,
     .06+2.4*x+.3*x*x-4.5*x*x*x+1.7*x*x*x*x,
     .5+4.5*x-17.*x*x+25.*x*x*x-12.*x*x*x*x),0.,1.);}
+vec3 cmap(float x){
+  if(uCm<.5)return turbo(x);
+  if(uCm<1.5)return grad5(x,vec3(0.,0.,.02),vec3(.28,.08,.45),vec3(.72,.2,.5),vec3(.98,.55,.35),vec3(.99,.98,.75));
+  if(uCm<2.5)return grad5(x,vec3(0.,.1,.35),vec3(0.,.6,.9),vec3(.85,.9,.9),vec3(1.,.6,.1),vec3(.6,.1,0.));
+  return grad5(x,vec3(.05,.35,.1),vec3(.4,.8,.2),vec3(1.,.95,.3),vec3(.95,.45,.1),vec3(.7,.05,.1));
+}
+float prep(float d){
+  d=mix(d,clamp((d-gM)*2.2+.5,0.,1.),uAuto);
+  d=clamp((d-uNr)/max(uFr-uNr,.02),0.,1.);
+  d=clamp((d-.5)*uCon+.5,0.,1.);
+  return pow(d,uGm);
+}
 float dep(vec2 uv,float lc){
   vec2 t=1./vec2(216.,384.)*uEd;float a=0.,ws=0.;
   for(int k=0;k<13;k++){
@@ -819,26 +1001,75 @@ float dep(vec2 uv,float lc){
   return a/ws;
 }
 void main(){
-  vec3 img=texture(uImg,vUv).rgb;
-  vec2 uv=vUv;
-  if(uMd>3.5){
-    float d0=texture(uD,vUv).r;
+  gM=textureLod(uD,vec2(.5),8.).r;
+  vec3 base=texture(uImg,vUv).rgb;vec3 img=base;vec2 uv=vUv;
+  float foc=uAf>.5?prep(textureLod(uD,vec2(.5),3.).r):uFoc;
+  if(uMd>3.5&&uMd<4.5){
+    float d0=prep(texture(uD,vUv).r);
     vec2 sh=vec2(sin(uT*1.3),cos(uT*.9)*.6)*uAmt*.04;
     uv=vUv+(d0-.5)*sh;
-    for(int k=0;k<3;k++){float d1=dep(uv,lum(texture(uImg,uv).rgb));uv=vUv+(d1-.5)*sh;}
+    for(int k=0;k<3;k++){float d1=prep(dep(uv,lum(texture(uImg,uv).rgb)));uv=vUv+(d1-.5)*sh;}
     img=texture(uImg,uv).rgb;
   }
-  float d=dep(uv,lum(img));
-  d=clamp((d-.5)*uCon+.5,0.,1.);
-  if(uBands>1.5)d=floor(d*uBands)/(uBands-1.);
-  float dn=uInv>.5?1.-d:d;
-  vec3 r;
+  float d=prep(dep(uv,lum(img)));
+  float dq=uBands>1.5?floor(d*uBands)/(uBands-1.):d;
+  float dn=uInv>.5?1.-dq:dq;
+  vec2 t=1./vec2(216.,384.);
+  vec3 r=img;
   if(uMd<.5)r=vec3(dn);
-  else if(uMd<1.5)r=turbo(dn);
+  else if(uMd<1.5)r=cmap(dn);
   else if(uMd<2.5){float f=1.-d;vec3 fog=mix(vec3(.62,.7,.8),vec3(.02,.03,.06),uInv);r=mix(img,fog,f*f*.95);}
-  else if(uMd<3.5)r=img*(.25+.9*d)+vec3(.0,.05,.12)*(1.-d);
-  else r=img;
-  o=vec4(mix(texture(uImg,vUv).rgb,r,uMix),1.);
+  else if(uMd<3.5||(uMd>5.5&&uMd<6.5)){
+    float dL=prep(texture(uD,vUv-vec2(t.x*1.5,0.)).r),dR=prep(texture(uD,vUv+vec2(t.x*1.5,0.)).r);
+    float dD=prep(texture(uD,vUv-vec2(0.,t.y*1.5)).r),dU=prep(texture(uD,vUv+vec2(0.,t.y*1.5)).r);
+    float ds=.3+uAmt*1.7;
+    vec3 n=normalize(vec3((dL-dR)*ds*4.,(dD-dU)*ds*4.,1.));
+    if(uMd>5.5)r=n*.5+.5;
+    else{
+      vec3 L=normalize(vec3(cos(uT*.6)*.6,sin(uT*.5)*.5+.4,.7));
+      r=img*(.28+.95*max(dot(n,L),0.))+vec3(0.,.04,.1)*(1.-d);
+    }
+  }
+  else if(uMd<4.5)r=img;
+  else if(uMd<5.5){
+    float coc=clamp(abs(d-foc)-uFrg,0.,1.);
+    float rp=coc*uBl;
+    if(rp<.4)r=img;
+    else{
+      vec3 acc=img;float wa=1.;
+      for(int k=1;k<=16;k++){
+        vec2 q=vec2(cos(float(k)*2.399),sin(float(k)*2.399))*sqrt(float(k)/16.);
+        vec2 tu=vUv+q*rp/uPx;
+        float cT=clamp(abs(prep(texture(uD,tu).r)-foc)-uFrg,0.,1.)*uBl;
+        float w=clamp(cT/max(length(q)*rp,.5),0.,1.);
+        vec3 c=texture(uImg,tu).rgb;
+        float bk=1.+pow(lum(c),4.)*3.;
+        acc+=c*w*bk;wa+=w*bk;
+      }
+      r=acc/wa;
+    }
+  }
+  else if(uMd<7.5){
+    float v=d*uIso;float f=fract(v);float dist=min(f,1.-f);
+    float ln=1.-smoothstep(.03,.1,dist);
+    r=mix(base*.4,cmap(uInv>.5?1.-d:d)*1.15,ln);
+  }
+  else{
+    float sl=1.-smoothstep(uFrg,uFrg+.05,abs(d-foc));
+    float g=lum(base);
+    vec3 tint=d>foc?vec3(1.,.42,.28):vec3(.3,.5,1.);
+    r=mix(vec3(g)*.38*tint+tint*.06,base,sl);
+  }
+  vec3 outc=mix(base,r,uMix);
+  if(uPip>.5){
+    vec2 pu=(vUv-vec2(.69,.68))/.28;
+    if(pu.x>=0.&&pu.y>=0.&&pu.x<=1.&&pu.y<=1.){
+      float dg=prep(texture(uD,pu).r);dg=uInv>.5?1.-dg:dg;
+      vec2 e=min(pu,1.-pu)*.28*uPx;
+      outc=mix(vec3(dg),vec3(1.),1.-smoothstep(1.,2.5,min(e.x,e.y)));
+    }
+  }
+  o=vec4(outc,1.);
 }`;
 SRC.sllive=`
 uniform sampler2D uImg;uniform vec4 uSrc;uniform float uA,uBpx,uBorder;uniform vec2 uPx;uniform vec3 uLine;
@@ -1413,7 +1644,7 @@ function render(s,t){
     if(OB.p>.002){if(pre){begin(P.scat,AUX.sct,RW,RH);tex('uImg',pre.tex,0);setScat();draw3();tsrc=AUX.sct;}else pass(P.scat,setScat);}
     pass(P.obj,()=>{const tt=tsrc||pre;if(tt)tex('uImg',tt.tex,0);tex('uBgT',T[a].tex,2);U('uOM',OB.shape);U('uOS',(.55+OB.size/100*.9)*(1+.08*OB.p));U('uOD',OB.defE/100);U('uOSh',OB.shadow/100);U('uOB',OB.bg);U('uOY',(OB.y-50)/100);U('uOA1',OB.shape===4?Math.sin(OB.ct*.9)*.55:OB.a1);U('uOA2',OB.tilt*Math.PI/180+Math.sin(now*.7)*.12*OB.def/100);U('uOA3',OB.roll*Math.PI/180);});}
 
-  if(on.depth)a=dpPass(a,cur,mo);else dpIdle();
+  if(on.depth)a=dpPass(a,cur,prev);else dpIdle();
   if(on.modu)a=muPass(a);else muIdle();
 
   /* FX LAB: sorting -> desplazamiento -> geometría -> feedback -> canales RGB -> grade final */
@@ -2478,93 +2709,141 @@ function stampCap(imgTex,rotoSet){
 function stampClear(){STP.rt.forEach(freeRT);STP.rt=[];STP.n=0;STP.head=0;}
 
 /* ---------- DATAMOSH real: se quita el I-frame y los vectores de movimiento arrastran los píxeles viejos ---------- */
-const DM={res:6,gain:100,blk:0,rng:5,kf:10,kick:true,want:1,last:0,ms:[null,null],mi:0,w:0,h:0,idle:0,dc:18,ck:60,ib:0,inr:25,soft:true,vis:false,dcR:null,vi:0};
-reg({id:'dm.blk',lab:'Tamaño de bloque',t:'e',opts:['Fino (~20 px)','Medio (~40 px)','Grande (~80 px)'],lk:'efectos',get:()=>DM.blk,set:v=>{DM.blk=v;}});
-[['res','Residual fino (fuga de imagen nueva)',0,100],['gain','Arrastre de vectores %',40,300],['rng','Alcance de búsqueda',2,8],['kf','I-frame cada (seg, 0 = nunca)',0,30],
- ['dc','Residuo por bloques 8×8 (color que se cuela)',0,100],['ck','Color heredado (chroma lag) %',0,100],['ib','Refresco de bloques mal predichos',0,100],['inr','Inercia de vectores %',0,95]].forEach(d=>{
+const DM={res:0,gain:100,blk:0,rng:5,kf:10,kick:true,want:1,last:0,ms:[null,null],mi:0,w:0,h:0,idle:0,
+  dc:100,ck:40,ib:0,inr:25,soft:true,vis:false,qp:32,db:50,c420:true,part:50,rot:0,jit:0,vq:0,pdup:false,vdec:0,pg:1,vi:0,
+  pr:null,rs:null,tr:null,tb:null,vs:null,me:[null,null],mk:0};
+reg({id:'dm.blk',lab:'Tamaño de macrobloque',t:'e',opts:['Fino (~20 px)','Medio (~40 px)','Grande (~80 px)'],lk:'efectos',get:()=>DM.blk,set:v=>{DM.blk=v;}});
+[['gain','Arrastre de vectores %',0,400],['rng','Alcance de búsqueda',2,8],['part','Partición de bloques (16→8)',0,100],['inr','Inercia de vectores %',0,95],['rot','Rotar vectores (°)',-180,180],['jit','Ruido de vectores',0,100],['vq','Cuantizar vectores',0,16],['vdec','Decaimiento (P-dup)',0,60],
+ ['qp','QP (cuantización del residuo)',0,51],['dc','Residuo: fuerza %',0,120],['ck','Color heredado (chroma lag) %',0,100],['ib','Bloques intra (refresco)',0,100],['db','Filtro anti-bloques %',0,100],['res','Fuga fina de imagen nueva',0,100],
+ ['kf','I-frame cada (seg, 0 = nunca)',0,30]].forEach(d=>{
   reg({id:'dm.'+d[0],lab:d[1],t:'r',min:d[2],max:d[3],step:1,lk:'efectos',get:()=>DM[d[0]],set:v=>{DM[d[0]]=v;}});
 });
-reg({id:'dm.kick',lab:'Kick = nuevo I-frame',t:'b',lk:'efectos',get:()=>DM.kick,set:v=>{DM.kick=v;}});
-reg({id:'dm.soft',lab:'Vectores sub-píxel (suave)',t:'b',lk:'efectos',get:()=>DM.soft,set:v=>{DM.soft=v;}});
-reg({id:'dm.vis',lab:'Ver vectores de movimiento',t:'b',lk:'efectos',get:()=>DM.vis,set:v=>{DM.vis=v;}});
+[['kick','Kick = nuevo I-frame'],['soft','Vectores sub-píxel (cuarto de pixel)'],['vis','Ver vectores y particiones'],['c420','Croma 4:2:0 (submuestreado)'],['pdup','Repetir vectores (P-dup)']].forEach(d=>{
+  reg({id:'dm.'+d[0],lab:d[1],t:'b',lk:'efectos',get:()=>DM[d[0]],set:v=>{DM[d[0]]=v;if(d[0]==='pdup')DM.pg=1;}});
+});
 const mvA=[mkRT(54,96,F8),mkRT(54,96,F8)];
 mvA.forEach(r=>{gl.bindFramebuffer(gl.FRAMEBUFFER,r.fb);gl.clearColor(.5,.5,0,1);gl.clear(gl.COLOR_BUFFER_BIT);});
-function moshFree(){DM.ms.forEach(freeRT);DM.ms=[null,null];if(DM.dcR){freeRT(DM.dcR);DM.dcR=null;}DM.w=DM.h=0;}
-function moshPass(a,cur,prev,pass){
+function moshFree(){
+  DM.ms.forEach(freeRT);DM.ms=[null,null];DM.me.forEach(freeRT);DM.me=[null,null];
+  ['pr','rs','tr','tb','vs'].forEach(k=>{if(DM[k]){freeRT(DM[k]);DM[k]=null;}});DM.w=DM.h=0;
+}
+function moshAlloc(){
+  DM.ms=[mkRT(RW,RH,F8),mkRT(RW,RH,F8)];DM.pr=mkRT(RW,RH,F8);DM.rs=mkRT(RW,RH,F16);DM.tr=mkRT(RW,RH,F8);DM.tb=mkRT(RW,RH,F8);
+  DM.me=[mkRT(432,768,F8),mkRT(432,768,F8)];DM.vs=mkRT(108,192,F8);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,DM.vs.fb);gl.clearColor(.5,.5,0,1);gl.clear(gl.COLOR_BUFFER_BIT);
+  DM.w=RW;DM.h=RH;DM.want=1;
+}
+function moshPass(a,cur,prev){
   DM.idle=0;
-  if(DM.ms[0]&&(DM.w!==RW||DM.h!==RH)){moshFree();DM.want=1;}
-  if(!DM.ms[0]){DM.ms=[mkRT(RW,RH,F8),mkRT(RW,RH,F8)];DM.w=RW;DM.h=RH;DM.want=1;}
+  if(DM.ms[0]&&(DM.w!==RW||DM.h!==RH))moshFree();
+  if(!DM.ms[0])moshAlloc();
+  /* luma de movimiento a 2x del análisis (para refinar vectores por sub-bloque) */
+  const mk=DM.mk,meC=DM.me[mk],meP=DM.me[1-mk];DM.mk=1-mk;
+  begin(P.yuv,meC,432,768);tex('uImg',T[a].tex,0);draw3();
   if(DM.kf>0&&now-DM.last>DM.kf)DM.want=1;
   if(DM.kick&&AU.kickEvt)DM.want=1;
   if(DM.want){
-    DM.want=0;DM.last=now;
-    begin(P.slcopy,DM.ms[DM.mi],RW,RH);tex('uImg',T[a].tex,0);draw3();
+    DM.want=0;DM.last=now;DM.pg=1;
+    begin(P.yuv,DM.ms[DM.mi],RW,RH);tex('uImg',T[a].tex,0);draw3();
     return a;
   }
   const k=[1,2,4][DM.blk],hold=FRZ.on;
-  const vp=mvA[DM.vi],vn=mvA[1-DM.vi];
-  begin(P.mv,vn,54,96);tex('uCur',cur.tex,0);tex('uPrev',prev.tex,1);tex('uPmv',vp.tex,2);U('uK',k);U('uR',DM.rng);U('uLam',.012);U('uIn',DM.inr/100);draw3();
-  DM.vi=1-DM.vi;
+  /* 1) estimación de movimiento: grueso (macrobloque) + refinado a cuarto de pixel por sub-bloque */
+  if(!DM.pdup){
+    const vp=mvA[DM.vi],vn=mvA[1-DM.vi];
+    begin(P.mv,vn,54,96);tex('uCur',cur.tex,0);tex('uPrev',prev.tex,1);tex('uPmv',vp.tex,2);U('uK',k);U('uR',DM.rng);U('uLam',.012);U('uIn',DM.inr/100);draw3();
+    DM.vi=1-DM.vi;
+    begin(P.mvr,DM.vs,108,192);tex('uC',meC.tex,0);tex('uP',meP.tex,1);tex('uVc',vn.tex,2);U('uK',k);U('uSplit',DM.part/100);draw3();
+    DM.pg=1;
+  }else DM.pg*=1-DM.vdec/1000;
   const src=DM.ms[DM.mi],dst=DM.ms[1-DM.mi];
-  const useRes=!hold&&(DM.dc>0||DM.ib>0),needVis=DM.vis;
-  /* 1) compensación de movimiento: copia bloques del cuadro anterior movidos por el vector */
-  begin(P.mosh,useRes||needVis?T[1-a]:dst,RW,RH);tex('uD',src.tex,1);tex('uMV',vn.tex,2);tex('uImg',T[a].tex,0);
-  U('uGain',DM.gain/100);U('uRs',hold?0:Math.pow(DM.res/100,2)*.3);U('uSoft',DM.soft?1:0);draw3();
-  if(useRes||needVis){
-    const dw=Math.ceil(RW/8),dh=Math.ceil(RH/8);
-    if(DM.dcR&&(DM.dcR.w!==dw||DM.dcR.h!==dh)){freeRT(DM.dcR);DM.dcR=null;}
-    if(!DM.dcR)DM.dcR=mkRT(dw,dh,F16);
-    if(useRes){begin(P.dcr,DM.dcR,dw,dh);tex('uP',T[1-a].tex,0);tex('uImg',T[a].tex,1);draw3();}
-    /* 2) residuo por bloques (solo DC, luma y croma por separado) y refresco de bloques con mala predicción */
-    begin(P.mrs,dst,RW,RH);tex('uP',T[1-a].tex,0);tex('uImg',T[a].tex,1);tex('uDc',DM.dcR.tex,2);tex('uMV',vn.tex,3);
-    U('uDcK',useRes?Math.pow(DM.dc/100,1.4)*.9:0);U('uCk',DM.ck/100);U('uIT',useRes&&DM.ib>0?Math.max(.02,.32-DM.ib/100*.3):1);U('uVis',needVis?1:0);draw3();
+  const useRes=!hold&&DM.qp<51&&DM.dc>0;
+  /* 2) compensación de movimiento (luma con vector, croma 4:2:0 con su propia rejilla) */
+  begin(P.mosh,DM.pr,RW,RH);tex('uRef',src.tex,0);tex('uV',DM.vs.tex,1);tex('uImg',T[a].tex,2);
+  U('uPx',[RW,RH]);U('uGain',DM.gain/100*DM.pg);U('uRot',DM.rot*Math.PI/180);U('uJit',DM.jit/100);U('uVq',DM.vq/2);
+  U('uSoft',DM.soft?1:0);U('uC420',DM.c420?1:0);U('uTm',now);U('uRs',hold?0:Math.pow(DM.res/100,2)*.3);draw3();
+  let cur2=DM.pr;
+  /* 3) residuo: transformada 4×4 + cuantización con QP, con bloques intra cuando la predicción es mala */
+  if(useRes){
+    begin(P.mres,DM.rs,RW,RH);tex('uP',DM.pr.tex,0);tex('uImg',T[a].tex,1);tex('uV',DM.vs.tex,2);U('uPx',[RW,RH]);U('uIT',DM.ib>0?.85-DM.ib/100*.7:1);draw3();
+    const qs=.625*Math.pow(2,DM.qp/6)/255;
+    begin(P.mtr,DM.tr,RW,RH);tex('uP',DM.pr.tex,0);tex('uR',DM.rs.tex,1);U('uPx',[RW,RH]);U('uQs',qs);U('uQc',qs*1.25);U('uRG',DM.dc/100);U('uCk',DM.ck/100);U('uC420',DM.c420?1:0);draw3();
+    cur2=DM.tr;
   }
+  /* 4) filtro anti-bloques (loop filter) y almacenamiento como cuadro de referencia */
+  if(DM.db>0){
+    const al=(.012+(useRes?DM.qp:34)/51*.1)*(DM.db/50);
+    begin(P.mdb,DM.tb,RW,RH);tex('uP',cur2.tex,0);U('uPx',[RW,RH]);U('uDir',0);U('uAl',al);U('uBe',al*.4);U('uTc',al*.6);draw3();
+    begin(P.mdb,dst,RW,RH);tex('uP',DM.tb.tex,0);U('uPx',[RW,RH]);U('uDir',1);U('uAl',al);U('uBe',al*.4);U('uTc',al*.6);draw3();
+  }else{begin(P.slcopy,dst,RW,RH);tex('uImg',cur2.tex,0);draw3();}
   DM.mi=1-DM.mi;
-  /* el resultado del P-frame es el nuevo cuadro de referencia y también la salida */
-  begin(P.slcopy,T[1-a],RW,RH);tex('uImg',dst.tex,0);draw3();
+  /* 5) decodificado a RGB (con vista opcional de vectores) */
+  begin(P.yrgb,T[1-a],RW,RH);tex('uP',dst.tex,0);tex('uV',DM.vs.tex,1);U('uVis',DM.vis?1:0);U('uPx',[RW,RH]);draw3();
   return 1-a;
 }
 function moshIdle(){if(DM.ms[0]&&++DM.idle>120)moshFree();}
 /* ---------- DEEP MAP: profundidad estimada (foco + sujeto + suelo + paralaje) ---------- */
-const DP={md:0,con:140,ed:2,bands:0,mix:100,amt:60,inv:false,wp:40,ws:70,wf:60,wm:15,rate:28,d:[null,null],di:0,idle:0,first:1};
-reg({id:'dp.md',lab:'Vista del mapa',t:'e',opts:['Gris (cerca = claro)','Color turbo','Niebla','Sombreado por profundidad','Relieve 3D (parallax)'],lk:'efectos',get:()=>DP.md,set:v=>{DP.md=v;}});
+const DP={md:0,con:140,ed:2,bands:0,mix:100,amt:60,inv:false,wp:40,ws:70,wf:60,wm:20,wh:20,rate:28,cm:0,pip:false,af:true,auto:60,nr:0,fr:100,gm:100,foc:50,frg:8,bl:30,iso:14,rf:70,d:[null,null],r:[null,null],fl:null,di:0,idle:0,first:1};
+reg({id:'dp.md',lab:'Vista del mapa',t:'e',opts:['Gris (cerca = claro)','Color (paleta)','Niebla','Relieve iluminado','Relieve 3D (parallax)','Profundidad de campo (bokeh)','Mapa de normales','Isolíneas','Plano Z (rebanada)'],lk:'efectos',get:()=>DP.md,set:v=>{DP.md=v;}});
+reg({id:'dp.cm',lab:'Paleta de color',t:'e',opts:['Turbo','Magma','Cian ↔ naranja','Verde ↔ rojo'],lk:'efectos',get:()=>DP.cm,set:v=>{DP.cm=v;}});
 reg({id:'dp.inv',lab:'Invertir (cerca = oscuro)',t:'b',lk:'efectos',get:()=>DP.inv,set:v=>{DP.inv=v;}});
-[['con','Contraste del mapa',60,300],['ed','Ajuste a los bordes',1,6],['bands','Bandas (0 = continuo)',0,16],['mix','Mezcla con la imagen %',0,100],['amt','Fuerza del relieve',0,100],
- ['wp','Pista: suelo (abajo = cerca)',0,100],['ws','Pista: sujeto (Roto IA)',0,100],['wf','Pista: foco (nítido = cerca)',0,100],['wm','Pista: movimiento (paralaje)',0,100],['rate','Estabilidad temporal',2,60]].forEach(d=>{
+reg({id:'dp.pip',lab:'Mini mapa en pantalla',t:'b',lk:'efectos',get:()=>DP.pip,set:v=>{DP.pip=v;}});
+reg({id:'dp.af',lab:'Auto-foco al centro',t:'b',lk:'efectos',get:()=>DP.af,set:v=>{DP.af=v;}});
+[['con','Contraste del mapa',60,300],['auto','Normalizar automático %',0,100],['nr','Recorte cerca',0,90],['fr','Recorte lejos',10,100],['gm','Gamma (100 = lineal)',40,250],
+ ['ed','Ajuste a los bordes',1,6],['rf','Suavizado guiado por color',0,100],['bands','Bandas (0 = continuo)',0,16],['mix','Mezcla con la imagen %',0,100],['amt','Relieve / fuerza',0,100],
+ ['foc','Plano de foco / rebanada',0,100],['frg','Rango nítido',0,60],['bl','Desenfoque máx (px)',0,60],['iso','Cantidad de isolíneas',3,40],
+ ['wp','Pista: suelo (abajo = cerca)',0,100],['ws','Pista: sujeto (Roto IA)',0,100],['wf','Pista: foco (nítido = cerca)',0,100],['wm','Pista: paralaje (mover el cel)',0,100],['wh','Pista: bruma / saturación',0,100],['rate','Estabilidad temporal',2,60]].forEach(d=>{
   reg({id:'dp.'+d[0],lab:d[1],t:'r',min:d[2],max:d[3],step:1,lk:'efectos',get:()=>DP[d[0]],set:v=>{DP[d[0]]=v;}});
 });
-function dpFree(){DP.d.forEach(freeRT);DP.d=[null,null];DP.first=1;}
-function dpPass(a,cur,mo){
+function dpFree(){DP.d.forEach(freeRT);DP.r.forEach(freeRT);if(DP.fl)freeRT(DP.fl);DP.d=[null,null];DP.r=[null,null];DP.fl=null;DP.first=1;}
+function dpPass(a,cur,prev){
   DP.idle=0;
-  if(!DP.d[0]){DP.d=[mkRT(AW,AH,F16),mkRT(AW,AH,F16)];DP.first=1;}
+  if(!DP.d[0]){DP.d=[mkRT(AW,AH,F16),mkRT(AW,AH,F16)];DP.r=[mkRT(AW,AH,F16),mkRT(AW,AH,F16,true)];DP.fl=mkRT(54,96,F8,true);DP.first=1;}
+  /* 1) paralaje: flujo por bloques entre cuadro anterior y actual */
+  begin(P.mv,DP.fl,54,96);tex('uCur',cur.tex,0);tex('uPrev',prev.tex,1);tex('uPmv',mvA[0].tex,2);U('uK',1);U('uR',6);U('uLam',.012);U('uIn',0);draw3();mip(DP.fl);
+  /* 2) estimación multi-pista + filtro temporal adaptativo */
   const src=DP.d[DP.di],dst=DP.d[1-DP.di];
-  begin(P.dpest,dst,AW,AH);tex('uCur',cur.tex,0);tex('uPd',src.tex,1);tex('uMask',maskR.tex,2);tex('uMot',mo.tex,3);
-  U('uWp',DP.wp/100);U('uWs',DP.ws/100*(RTP.src!==1&&aiReady()?1:.6));U('uWf',DP.wf/100);U('uWm',DP.wm/100);
+  begin(P.dpest,dst,AW,AH);tex('uCur',cur.tex,0);tex('uPd',src.tex,1);tex('uMask',maskR.tex,2);tex('uFl',DP.fl.tex,3);
+  U('uWp',DP.wp/100);U('uWs',DP.ws/100*(RTP.src!==1&&aiReady()?1:.6));U('uWf',DP.wf/100);U('uWm',DP.wm/100);U('uWh',DP.wh/100);
   U('uRt',DP.rate/100);U('uInit',DP.first?1:0);draw3();DP.first=0;DP.di=1-DP.di;
-  begin(P.dpmap,T[1-a],RW,RH);tex('uImg',T[a].tex,0);tex('uD',dst.tex,1);
-  U('uMd',DP.md);U('uCon',DP.con/100);U('uEd',DP.ed);U('uBands',DP.bands);U('uMix',DP.mix/100);U('uAmt',DP.amt/100);U('uT',now);U('uInv',DP.inv?1:0);
+  /* 3) refinado guiado por el color (2 pasadas, bilateral) */
+  const rad=.6+DP.rf/100*1.8,sg=30;
+  begin(P.dprf,DP.r[0],AW,AH);tex('uCur',cur.tex,0);tex('uD',dst.tex,1);U('uRad',rad);U('uSg',sg);draw3();
+  begin(P.dprf,DP.r[1],AW,AH);tex('uCur',cur.tex,0);tex('uD',DP.r[0].tex,1);U('uRad',rad*.7);U('uSg',sg);draw3();mip(DP.r[1]);
+  /* 4) vista final a resolución completa */
+  begin(P.dpmap,T[1-a],RW,RH);tex('uImg',T[a].tex,0);tex('uD',DP.r[1].tex,1);
+  U('uPx',[RW,RH]);U('uMd',DP.md);U('uCon',DP.con/100);U('uEd',DP.ed);U('uBands',DP.bands);U('uMix',DP.mix/100);U('uAmt',DP.amt/100);U('uT',now);U('uInv',DP.inv?1:0);
+  U('uAuto',DP.auto/100);U('uNr',DP.nr/100);U('uFr',DP.fr/100);U('uGm',100/DP.gm);U('uCm',DP.cm);U('uFoc',DP.foc/100);U('uFrg',DP.frg/100);U('uBl',DP.bl);U('uAf',DP.af?1:0);U('uIso',DP.iso);U('uPip',DP.pip?1:0);
   draw3();
   return 1-a;
 }
 function dpIdle(){if(DP.d[0]&&++DP.idle>120)dpFree();}
 /* ---------- MODULATION: la imagen modula líneas (ondas tipo video-synth / "Unknown Pleasures") ---------- */
-const MU={md:0,om:55,ph:0,sp:8,di:120,th:30,lp:12,or:0,dr:false,inv:false,op:100,col:false,r:true,g:true,b:true,rt:null,idle:0};
+const MU={md:0,om:55,ph:0,sp:8,di:120,th:30,lp:35,or:0,dr:false,inv:false,op:100,cs:0,hue:200,r:true,g:true,b:true,l1:true,l2:false,l3:false,fr:30,ra:0,hide:false,opq:false,bg:0,rt:null,idle:0};
 reg({id:'mu.md',lab:'Modo',t:'e',opts:['Líneas onduladas','Interferencia (FM)'],lk:'efectos',get:()=>MU.md,set:v=>{MU.md=v;}});
 reg({id:'mu.or',lab:'Orientación',t:'e',opts:['Horizontal','Vertical'],lk:'efectos',get:()=>MU.or,set:v=>{MU.or=v;}});
-[['om','Omega (cantidad de líneas)',1,100],['ph','Fase',0,100],['sp','Fase animada (+/− velocidad)',-50,50],['di','Distorsión',0,300],['th','Grosor de línea',4,100],['lp','Lowpass (suaviza la imagen)',0,100],['op','Opacidad %',0,100]].forEach(d=>{
+reg({id:'mu.cs',lab:'Esquema de color',t:'e',opts:['Grises','RGB separado','Color original','Tintado'],lk:'efectos',get:()=>MU.cs,set:v=>{MU.cs=v;}});
+[['om','Omega (cantidad de líneas)',1,100],['di','Distorsión',0,300],['th','Grosor de línea',4,100],['lp','Lowpass (cantidad)',0,100],['fr','Portadora: frecuencia',0,100],['ra','Portadora: amplitud',0,100],
+ ['ph','Fase',0,100],['sp','Fase animada (+/− velocidad)',-50,50],['hue','Tinte (matiz)',0,360],['bg','Imagen de fondo %',0,100],['op','Opacidad %',0,100]].forEach(d=>{
   reg({id:'mu.'+d[0],lab:d[1],t:'r',min:d[2],max:d[3],step:1,lk:'efectos',get:()=>MU[d[0]],set:v=>{MU[d[0]]=v;}});
 });
-[['dr','Dirección inversa'],['inv','Invertir'],['col','Esquema de color (RGB)'],['r','Canal R'],['g','Canal G'],['b','Canal B']].forEach(d=>{
+[['dr','Dirección inversa'],['inv','Invertir'],['r','Canal R'],['g','Canal G'],['b','Canal B'],['l1','Lowpass 1'],['l2','Lowpass 2'],['l3','Lowpass 3'],['hide','Ocultar líneas planas'],['opq','Líneas opacas (tapan las de atrás)']].forEach(d=>{
   reg({id:'mu.'+d[0],lab:d[1],t:'b',lk:'efectos',get:()=>MU[d[0]],set:v=>{MU[d[0]]=v;}});
 });
+function hsv2rgb(h,sv,v){const f=n=>{const k=(n+h/60)%6;return v-v*sv*Math.max(0,Math.min(k,4-k,1));};return[f(5),f(3),f(1)];}
 function muPass(a){
   MU.idle=0;
-  if(!MU.rt)MU.rt=mkRT(AW,AH,F8,true);
-  begin(P.small,MU.rt,AW,AH);tex('uSrc',T[a].tex,0);U('uTx',[1,1]);draw3();mip(MU.rt);
+  const mw=AW*2,mh=AH*2;
+  if(!MU.rt)MU.rt=mkRT(mw,mh,F8,true);
+  begin(P.slcopy,MU.rt,mw,mh);tex('uImg',T[a].tex,0);draw3();mip(MU.rt);
   begin(P.modu,T[1-a],RW,RH);tex('uImg',T[a].tex,0);tex('uL',MU.rt.tex,1);
-  const ph=((MU.ph/100+MU.sp/25*now)%1+1)%1;
-  U('uMd',MU.md);U('uN',14+MU.om*2.6);U('uPh',ph);U('uD',MU.di/100*2.2);U('uTh',MU.th/100*.9+.03);U('uLp',MU.lp/100*3);
-  U('uOr',MU.or);U('uDr',MU.dr?-1:1);U('uInv',MU.inv?1:0);U('uOp',MU.op/100);U('uCol',MU.col?1:0);U('uCh',[MU.r?1:0,MU.g?1:0,MU.b?1:0]);
+  const ph=((MU.ph/100+MU.sp/25*now)%1+1)%1,N=14+MU.om*2.6;
+  const lod=Math.min(6,MU.lp/100*((MU.l1?1:0)+(MU.l2?1.6:0)+(MU.l3?2.4:0)));
+  U('uMd',MU.md);U('uN',N);U('uPh',ph);U('uD',MU.di/100*2.2);U('uTh',MU.th/100*.9+.03);U('uLp',lod);
+  U('uOr',MU.or);U('uDr',MU.dr?-1:1);U('uInv',MU.inv?1:0);U('uOp',MU.op/100);U('uCs',MU.cs);
+  U('uFr',2+MU.fr/100*40);U('uRa',MU.ra/100*.9);U('uHide',MU.hide?1:0);U('uOpq',MU.opq?1:0);U('uBg',MU.bg/100);
+  U('uSp',(MU.or?RW:RH)/N);U('uT',now);
+  U('uCh',[MU.r?1:0,MU.g?1:0,MU.b?1:0]);U('uTint',hsv2rgb(MU.hue,.75,1));
   draw3();
   return 1-a;
 }
@@ -3137,8 +3416,6 @@ function drawCamOsd(){
 
 /* ---------- panel de ajustes (EFFECTS) ---------- */
 function buildEffectSettings(box){
-  const acc=()=>{box.querySelectorAll('details.fxd').forEach(d=>d.addEventListener('toggle',()=>{if(d.open)box.querySelectorAll('details.fxd[open]').forEach(o=>{if(o!==d)o.open=false;});}));};
-  setTimeout(acc,0);
   const sl=(b,ids)=>{const g=H_('div','sliders');ids.forEach(k=>mkSlider(g,RI[k]));b.append(g);};
   const sel=(b,ids)=>{const g=H_('div','ap-grid');ids.forEach(k=>mkSelect(g,RI[k]));b.append(g);};
   box.append(fxDetails('MOSAICO · AJUSTES',b=>{
@@ -3196,22 +3473,47 @@ function buildEffectSettings(box){
     const c=H_('div','chips wrap');['md.kick','md.rnd','cl.on'].forEach(k=>mkChip(c,RI[k]));b.append(c);
     b.append(H_('p','hint','Carga varios videos/fotos y toca su miniatura (arriba) para saltar entre ellos. Con Datamosh activo, al cambiar de medio la imagen NO se reinicia: el nuevo contenido se derrite sobre el anterior hasta que mandes un I-frame. El botón ❄ (derecha) congela mientras lo mantienes apretado. Capas limpias: slides, copias del roto y sellos se dibujan al final, sin que los demás efectos los toquen.'));
   }));
-  box.append(fxDetails('MODULATION · AJUSTES',b=>{
+  box.append(fxDetails('MODULATION · ONDA',b=>{
     sel(b,['mu.md','mu.or']);
-    const c=H_('div','chips wrap');['mu.col','mu.dr','mu.inv','mu.r','mu.g','mu.b'].forEach(k=>mkChip(c,RI[k]));b.append(c);
-    sl(b,['mu.om','mu.di','mu.th','mu.lp','mu.ph','mu.sp','mu.op']);
-    b.append(H_('p','hint','La imagen controla la posición de cada línea: lo claro empuja la línea, lo oscuro la deja plana (ondas tipo “Unknown Pleasures”). Interferencia (FM) en cambio desplaza la fase de un patrón de líneas y deja el moiré con la forma del sujeto. Omega = cuántas líneas, Distorsión = cuánto se mueven, Lowpass = suaviza la imagen que las modula. Todos los controles se pueden modular con audio en la pestaña modula.'));
+    const c=H_('div','chips wrap');['mu.dr','mu.inv','mu.hide','mu.opq'].forEach(k=>mkChip(c,RI[k]));b.append(c);
+    sl(b,['mu.om','mu.di','mu.th','mu.fr','mu.ra','mu.ph','mu.sp']);
+    b.append(H_('p','hint','La imagen controla la posición de cada línea: lo claro empuja la línea y lo oscuro la deja plana (ondas tipo “Unknown Pleasures”). Interferencia (FM) desplaza la fase de un patrón de líneas y deja un moiré con la forma del sujeto. Omega = cuántas líneas, Distorsión = cuánto se mueven, Portadora = ondulación fina que aparece donde la imagen es clara. “Líneas opacas” hace que cada línea tape a las de atrás; “Ocultar líneas planas” deja solo lo desplazado.'));
   }));
-  box.append(fxDetails('DEEP MAP · AJUSTES',b=>{
-    sel(b,['dp.md']);
-    const c=H_('div','chips wrap');mkChip(c,RI['dp.inv']);b.append(c);
-    sl(b,['dp.con','dp.ed','dp.bands','dp.mix','dp.amt','dp.wp','dp.ws','dp.wf','dp.wm','dp.rate']);
-    b.append(H_('p','hint','Estima la profundidad en vivo SIN modelo de IA externo: mezcla cuatro pistas — suelo (lo de abajo suele estar más cerca), sujeto (usa el Roto IA), foco (lo nítido está cerca, lo borroso lejos) y movimiento (si mueves el celular, lo que más se mueve está más cerca). Luego pega el mapa a los bordes de la imagen. Es una estimación, no un sensor LiDAR: funciona mejor con sujeto claro y fondo desenfocado o moviendo el celular de lado.'));
+  box.append(fxDetails('MODULATION · FILTROS Y COLOR',b=>{
+    const c=H_('div','chips wrap');['mu.l1','mu.l2','mu.l3'].forEach(k=>mkChip(c,RI[k]));b.append(c);
+    sl(b,['mu.lp']);
+    sel(b,['mu.cs']);
+    const c2=H_('div','chips wrap');['mu.r','mu.g','mu.b'].forEach(k=>mkChip(c2,RI[k]));b.append(c2);
+    sl(b,['mu.hue','mu.bg','mu.op']);
+    b.append(H_('p','hint','Lowpass suaviza la imagen que modula las líneas: cada etapa activada suma más suavizado (la cantidad la manda el slider). Color original pinta cada línea con el color de la imagen; Tintado usa el matiz elegido; RGB separado desplaza cada canal. Todos los controles se pueden modular con audio en la pestaña modula.'));
   }));
-  box.append(fxDetails('DATAMOSH · AJUSTES',b=>{
+  box.append(fxDetails('DEEP MAP · VISTA',b=>{
+    sel(b,['dp.md','dp.cm']);
+    const c=H_('div','chips wrap');['dp.inv','dp.pip','dp.af'].forEach(k=>mkChip(c,RI[k]));b.append(c);
+    sl(b,['dp.mix','dp.amt','dp.bands','dp.iso']);
+    b.append(H_('p','hint','Gris/Color: el mapa tal cual (cerca = claro). Bokeh: desenfoque por profundidad con plano de foco y rango nítido; con Auto-foco enfoca lo que tengas en el centro. Relieve iluminado y Normales usan la forma del mapa. Isolíneas y Plano Z sirven para ver y aislar capas de distancia. Mini mapa deja un recuadro con el mapa en la esquina mientras trabajas en otra vista.'));
+  }));
+  box.append(fxDetails('DEEP MAP · NIVELES',b=>{
+    sl(b,['dp.auto','dp.nr','dp.fr','dp.con','dp.gm','dp.foc','dp.frg','dp.bl']);
+  }));
+  box.append(fxDetails('DEEP MAP · ESTIMACIÓN',b=>{
+    sl(b,['dp.ed','dp.rf','dp.rate','dp.wp','dp.ws','dp.wf','dp.wm','dp.wh']);
+    b.append(H_('p','hint','La profundidad se estima en vivo SIN modelo de IA externo, mezclando cinco pistas: suelo (lo de abajo suele estar más cerca), sujeto (usa el Roto IA), foco (lo nítido está cerca), paralaje (si mueves el celular de lado, lo que más se mueve está más cerca) y bruma (lo desaturado y de bajo contraste suele estar lejos). Después se filtra en el tiempo y se pega a los bordes de la imagen. Es una estimación, no un sensor LiDAR: funciona mejor con sujeto claro, fondo desenfocado o moviendo el celular.'));
+  }));
+  box.append(fxDetails('DATAMOSH · VECTORES',b=>{
     sel(b,['dm.blk']);
-    sl(b,['dm.gain','dm.rng','dm.inr','dm.dc','dm.ck','dm.ib','dm.res','dm.kf']);
-    const c=H_('div','chips wrap');['dm.kick','dm.soft','dm.vis'].forEach(k=>mkChip(c,RI[k]));
+    sl(b,['dm.gain','dm.rng','dm.part','dm.inr','dm.rot','dm.jit','dm.vq','dm.vdec']);
+    const c=H_('div','chips wrap');['dm.pdup','dm.soft','dm.vis'].forEach(k=>mkChip(c,RI[k]));b.append(c);
+    b.append(H_('p','hint','Los vectores son el corazón del datamosh: cada bloque copia píxeles del cuadro anterior movidos según el movimiento que ve en el video nuevo. Partición = cuánto se subdivide el bloque de 16 en 8 donde hace falta (mira “Ver vectores y particiones”). Repetir vectores (P-dup) congela el movimiento actual y lo sigue aplicando cuadro tras cuadro: es el “derretido” clásico. Decaimiento lo va apagando.'));
+  }));
+  box.append(fxDetails('DATAMOSH · CÓDEC',b=>{
+    sl(b,['dm.qp','dm.dc','dm.ck','dm.ib','dm.db','dm.res']);
+    const c=H_('div','chips wrap');mkChip(c,RI['dm.c420']);b.append(c);
+    b.append(H_('p','hint','Simula lo que codifica H.264: el residuo (lo que falta para llegar a la imagen real) pasa por una transformada de 4×4 y se cuantiza con el QP. QP alto = casi nada de imagen nueva entra, solo arrastre; QP bajo = la imagen se limpia rápido. Croma 4:2:0 hace que el color tenga la mitad de resolución y se desfase del brillo, como en un video real. Bloques intra repintan los bloques que no se pudieron predecir. El filtro anti-bloques suaviza los bordes de 4×4 igual que el decodificador.'));
+  }));
+  box.append(fxDetails('DATAMOSH · I-FRAMES',b=>{
+    sl(b,['dm.kf']);
+    const c=H_('div','chips wrap');mkChip(c,RI['dm.kick']);
     const bi=H_('button','chip','Nuevo I-frame');bi.type='button';bi.addEventListener('click',()=>{DM.want=1;toast('I-frame: la imagen se reinicia y vuelve a empezar el arrastre.');});c.append(bi);
     b.append(c);
     b.append(H_('p','hint','Imita lo que hace un códec de video (como H.264): el primer cuadro queda guardado como I-frame y de ahí en adelante NO se vuelve a leer la imagen nueva; solo se mueven los bloques del cuadro viejo según los vectores de movimiento que se miden entre cuadros reales (búsqueda de bloques de 16 px). Por eso el sujeto "derrite" y arrastra los colores del cuadro anterior. Residual deja filtrar un poco de imagen nueva; el I-frame (cada N segundos, con el kick o con el botón) reinicia todo. Mueve la cámara o el sujeto para ver el efecto.'));
@@ -3742,7 +4044,7 @@ document.addEventListener('visibilitychange',()=>{
    INTERFAZ POR CATEGORÍAS · PRESETS · RANDOMIZE INTELIGENTE
    CAMERA · EFFECTS · GENERATIVE · AUDIO · MODULATION · FX LAB · PRESETS
    ===================================================================== */
-const TAB={cur:'effects',list:[['camera','CAMERA'],['effects','EFFECTS'],['generative','GENERATIVE'],['audio','AUDIO'],['modulation','MODULATION'],['fxlab','FX LAB'],['presets','PRESETS']]};
+const TAB={cur:'effects',list:[['camera','Cámara'],['effects','Efectos'],['generative','Generar'],['audio','Audio'],['modulation','Modular'],['presets','Presets']]};
 function showTab(id){
   TAB.cur=id;
   TAB.list.forEach(t=>{
@@ -3845,15 +4147,134 @@ function buildCameraTab(){
   ZM.info=H_('p','hint','');box.append(ZM.info);buildZoomBar();
   box.append(H_('p','hint','Salida 1080×1920 (Stories). “Auto” baja la resolución interna sola si el teléfono no llega a los cuadros por segundo; el archivo final sigue siendo 1080×1920. Roto: sal del cuadro, toca Fijar fondo y vuelve a entrar.'));
 }
+/* ---- EFECTOS: rack de módulos con filtro por categoría ---- */
+const RKCATS=[['todos','Todos'],['activos','Activos'],['entrada','Entrada'],['sujeto','Sujeto'],['estructura','Estructura'],['movimiento','Movimiento'],['imagen','Imagen']];
+const RKMODS=[
+ {id:'media',cat:'entrada',name:'Medios',desc:'Varios videos, fotos y demos para saltar entre ellos',ons:[],titles:['MEDIOS · VARIOS CONTENIDOS']},
+ {id:'roto',cat:'sujeto',name:'Roto',desc:'Rotoscopia con IA: aislar, silueta, collage, fantasma',ons:['roto'],titles:['ROTO · AJUSTES']},
+ {id:'track',cat:'sujeto',name:'Tracking',desc:'Detecta y sigue lo que se mueve',ons:['track'],titles:[]},
+ {id:'boxes',cat:'sujeto',name:'Cajas',desc:'Cajas de seguimiento sobre el movimiento',ons:['boxes'],titles:['CAJAS · AJUSTES']},
+ {id:'hud',cat:'sujeto',name:'HUD',desc:'Datos y retícula sobre el sujeto',ons:['hud'],titles:['HUD · AJUSTES']},
+ {id:'mosaic',cat:'estructura',name:'Mosaico',desc:'Bloques que reaccionan a luz y movimiento',ons:['mosaic'],titles:['MOSAICO · AJUSTES']},
+ {id:'slide',cat:'estructura',name:'Slides',desc:'Copias de la imagen que se deslizan',ons:['slide'],titles:['SLIDES · AJUSTES']},
+ {id:'win',cat:'estructura',name:'Ventanas',desc:'Recortes rectangulares a otra escala',ons:['win'],titles:['VENTANAS · AJUSTES']},
+ {id:'par',cat:'estructura',name:'Parallax',desc:'Capas con profundidad falsa',ons:['par'],titles:['PARALLAX · AJUSTES']},
+ {id:'obj',cat:'estructura',name:'Objeto 3D',desc:'Figura 3D que sigue la imagen',ons:['obj'],titles:['OBJETO 3D · AJUSTES']},
+ {id:'mosh',cat:'movimiento',name:'Datamosh',desc:'Vectores de movimiento, residuo y I-frames de códec',ons:['mosh'],titles:['DATAMOSH · VECTORES','DATAMOSH · CÓDEC','DATAMOSH · I-FRAMES']},
+ {id:'stut',cat:'movimiento',name:'Stutter',desc:'Repite y retrasa cuadros',ons:['stut'],titles:['STUTTER · AJUSTES']},
+ {id:'flick',cat:'movimiento',name:'Flicker',desc:'Parpadeo de color y luz',ons:['flick'],titles:['FLICKER · AJUSTES']},
+ {id:'fb',cat:'movimiento',name:'Feedback',desc:'Eco, túnel y espiral con memoria',ons:['fb'],titles:['FEEDBACK']},
+ {id:'disp',cat:'movimiento',name:'Displacement',desc:'Deforma la imagen con ondas',ons:['disp'],titles:['DISPLACEMENT']},
+ {id:'modu',cat:'imagen',name:'Modulation',desc:'La imagen modula líneas tipo video-synth',ons:['modu'],titles:['MODULATION · ONDA','MODULATION · FILTROS Y COLOR']},
+ {id:'depth',cat:'imagen',name:'Deep Map',desc:'Mapa de profundidad, bokeh y relieve',ons:['depth'],titles:['DEEP MAP · VISTA','DEEP MAP · NIVELES','DEEP MAP · ESTIMACIÓN']},
+ {id:'cam',cat:'imagen',name:'Cámara vieja',desc:'Look de cámara de video con sello de fecha',ons:['cam'],titles:['CÁMARA VIEJA · AJUSTES']},
+ {id:'fx3',cat:'imagen',name:'Glitch · VHS · Halftone',desc:'Tres looks de degradación',ons:['glit','vhs','half'],titles:['GLITCH · VHS · HALFTONE']},
+ {id:'rgb',cat:'imagen',name:'Canales RGB',desc:'Separa, mueve y rota cada canal',ons:['rgb'],titles:['RGB CHANNELS']},
+ {id:'sort',cat:'imagen',name:'Pixel Sort',desc:'Ordena píxeles por brillo en cada línea',ons:['sort'],titles:['PIXEL SORT']}
+];
+const RK={cat:'todos',mods:[],pills:{},empty:null};
+function rkRefresh(){
+  let n=0;
+  RK.mods.forEach(m=>{
+    const on=m.def.ons.some(k=>st.on[k]);m.on=on;if(on)n++;
+    m.el.classList.toggle('on',on);
+    if(m.sw)m.sw.setAttribute('aria-pressed',on?'true':'false');
+    if(m.dots)m.dots.forEach((d,i)=>d.classList.toggle('on',!!st.on[m.def.ons[i]]));
+  });
+  let vis=0;
+  RK.mods.forEach(m=>{
+    const show=RK.cat==='todos'||(RK.cat==='activos'?m.on:m.def.cat===RK.cat);
+    m.el.hidden=!show;if(show)vis++;
+  });
+  const pa=RK.pills.activos;if(pa)pa.textContent='Activos'+(n?' · '+n:'');
+  if(RK.empty)RK.empty.hidden=vis>0;
+}
+function rkSetCat(c){
+  RK.cat=c;try{localStorage.setItem('rl.rkcat',c);}catch(e){}
+  for(const k in RK.pills)RK.pills[k].setAttribute('aria-pressed',k===c?'true':'false');
+  rkRefresh();
+}
 function buildEffectsTab(){
   const box=$$('#tp-effects');
-  [['Sujeto',['roto','track']],['Estructura',['mosaic','slide','boxes','hud','par','win']],['Tiempo, luz y look',['stut','flick','cam','glit','vhs','half','obj','mosh','depth','modu']]].forEach(g=>{
-    secTitle(box,g[0]);const ch=H_('div','chips wrap');g[1].forEach(k=>mkChip(ch,RI['on.'+k]));box.append(ch);
+  RI['on.roto'].after=v=>{if(v&&!st.frozen)toast('Roto: sal del cuadro un momento, toca Fijar fondo (Cámara) y vuelve a entrar para dejar el fondo limpio.');};
+  const tmp=H_('div'),fx=H_('div');buildEffectSettings(tmp);buildFxLab(fx);
+  const byTitle={};
+  Array.from(tmp.children).concat(Array.from(fx.children)).forEach(d=>{const sm=d.querySelector&&d.querySelector('summary');if(sm)byTitle[sm.textContent]=d;});
+  /* filtros */
+  const pills=H_('div','rk-pills');
+  RKCATS.forEach(c=>{
+    const b=H_('button','chip',c[1]);b.type='button';b.addEventListener('click',()=>rkSetCat(c[0]));
+    pills.append(b);RK.pills[c[0]]=b;
   });
-  RI['on.roto'].after=v=>{if(v&&!st.frozen)toast('Roto: sal del cuadro un momento, toca Fijar fondo (CAMERA) y vuelve a entrar para dejar el fondo limpio.');};
-  const sl=H_('div','sliders');['int','blk','sen','luz','noi','gra'].forEach(k=>mkSlider(sl,RI[k]));box.append(sl);
-  const act=H_('div','actions');['bg','pol','color'].forEach(k=>mkCycle(act,RI[k]));box.append(act);
-  buildEffectSettings(box);
+  box.append(pills);
+  /* globales */
+  const g=H_('div','mod glob'),gh=H_('div','mh'),gb=H_('div','mb');gb.hidden=true;
+  gh.tabIndex=0;gh.setAttribute('role','button');gh.setAttribute('aria-expanded','false');
+  const gt=H_('div','mt');gt.append(H_('b',null,'Ajustes globales'),H_('small',null,'Intensidad, bloque, luz, ruido, grano y color base'));
+  gh.append(gt,H_('i','chev'));g.append(gh,gb);
+  const gs=H_('div','sliders');['int','blk','sen','luz','noi','gra'].forEach(k=>mkSlider(gs,RI[k]));gb.append(gs);
+  const ga=H_('div','actions');['bg','pol','color'].forEach(k=>mkCycle(ga,RI[k]));gb.append(ga);
+  const tg=()=>{const o=gb.hidden;gb.hidden=!o;g.classList.toggle('open',o);gh.setAttribute('aria-expanded',o?'true':'false');};
+  gh.addEventListener('click',tg);gh.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tg();}});
+  box.append(g);
+  /* módulos */
+  RKMODS.forEach(def=>{
+    const el=H_('div','mod'),head=H_('div','mh'),body=H_('div','mb');body.hidden=true;
+    const m={def,el,on:false,sw:null,dots:null};
+    const parts=def.titles.map(t=>byTitle[t]).filter(Boolean);
+    const hasBody=parts.length>0||def.ons.length>1;
+    head.tabIndex=0;head.setAttribute('role','button');
+    if(def.ons.length===1){
+      const sw=H_('button','sw');sw.type='button';sw.setAttribute('aria-label','Activar '+def.name);
+      sw.addEventListener('click',e=>{e.stopPropagation();const o=RI['on.'+def.ons[0]];setP(o.id,!o.get());if(o.after)o.after(o.get());});
+      head.append(sw);m.sw=sw;
+    }else if(def.ons.length>1){
+      const dw=H_('span','dots');m.dots=def.ons.map(()=>{const d=H_('i');dw.append(d);return d;});head.append(dw);
+    }
+    const tt=H_('div','mt');tt.append(H_('b',null,def.name),H_('small',null,def.desc));head.append(tt);
+    if(hasBody)head.append(H_('i','chev'));
+    el.append(head);
+    if(hasBody){
+      if(def.ons.length>1){const c=H_('div','chips wrap');def.ons.forEach(k=>mkChip(c,RI['on.'+k]));body.append(c);}
+      const getFxb=d=>d.querySelector('.fxb');
+      if(parts.length===1){Array.from(getFxb(parts[0]).childNodes).forEach(n=>body.append(n));}
+      else if(parts.length>1){
+        const tabs=H_('div','subtabs'),panes=[],btns=[];
+        parts.forEach((d,i)=>{
+          const t=d.querySelector('summary').textContent;const lab=(t.indexOf(' · ')>=0?t.split(' · ').slice(1).join(' · '):t);
+          const nice=lab.charAt(0)+lab.slice(1).toLowerCase();
+          const bt=H_('button',null,nice);bt.type='button';bt.setAttribute('role','tab');
+          const pn=H_('div','subpane');Array.from(getFxb(d).childNodes).forEach(n=>pn.append(n));
+          const sel=()=>{btns.forEach((b2,j)=>{b2.setAttribute('aria-selected',j===i?'true':'false');panes[j].hidden=j!==i;});};
+          bt.addEventListener('click',sel);btns.push(bt);panes.push(pn);tabs.append(bt);
+        });
+        body.append(tabs);panes.forEach(pn=>body.append(pn));
+        btns[0].setAttribute('aria-selected','true');panes.forEach((pn,j)=>{pn.hidden=j!==0;});
+      }
+      el.append(body);
+      head.append(); head.setAttribute('aria-expanded','false');
+      const toggle=()=>{
+        const open=body.hidden;
+        RK.mods.forEach(o=>{if(o!==m&&o.body){o.body.hidden=true;o.el.classList.remove('open');o.head.setAttribute('aria-expanded','false');}});
+        body.hidden=!open;el.classList.toggle('open',open);head.setAttribute('aria-expanded',open?'true':'false');
+        if(open&&el.scrollIntoView)try{el.scrollIntoView({block:'nearest',behavior:'smooth'});}catch(e){}
+      };
+      head.addEventListener('click',toggle);
+      head.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}});
+      m.body=body;
+    }else if(m.sw){
+      head.addEventListener('click',()=>m.sw.click());
+    }
+    m.head=head;RK.mods.push(m);box.append(el);
+  });
+  RK.empty=H_('p','hint rk-empty','Ningún efecto activo. Elige una categoría y enciende uno con su interruptor.');RK.empty.hidden=true;box.append(RK.empty);
+  box.append(H_('p','hint','Orden de proceso: efectos → sorting → desplazamiento → geometría → feedback → canales RGB → color final (escala, rotación, matiz, grano).'));
+  /* sincronizar estado visual cuando cambia cualquier efecto (presets, modulación, etc.) */
+  const ids=new Set();RKMODS.forEach(d=>d.ons.forEach(k=>ids.add(k)));
+  ids.forEach(k=>{const o=RI['on.'+k];if(!o)return;const prev=o.ui;o.ui=v=>{if(prev)prev(v);rkRefresh();};});
+  let c0='todos';try{c0=localStorage.getItem('rl.rkcat')||'todos';}catch(e){}
+  if(!RK.pills[c0])c0='todos';
+  rkSetCat(c0);
 }
 function buildGenerativeTab(){
   const box=$$('#tp-generative');
@@ -3935,8 +4356,7 @@ function fxDetails(title,build){
   const d=H_('details','fxd'),sm=H_('summary',null,title),b=H_('div','fxb');
   d.append(sm,b);build(b);return d;
 }
-function buildFxLab(){
-  const box=$$('#tp-fxlab');
+function buildFxLab(box){
   const sl=(b,ids)=>{const g=H_('div','sliders');ids.forEach(k=>mkSlider(g,RI['fx.'+k]));b.append(g);};
   box.append(fxDetails('FEEDBACK',b=>{
     const c=H_('div','chips');mkChip(c,RI['on.fb'],'Feedback activo');
@@ -3960,7 +4380,6 @@ function buildFxLab(){
     sl(b,['sort_lo','sort_hi','sort_len','sort_int']);
     b.append(H_('p','hint','Ordena los píxeles dentro de cada línea mientras estén entre los dos umbrales del criterio elegido. Largo = distancia máxima que recorre cada píxel.'));
   }));
-  box.append(H_('p','hint','Orden de proceso: efectos → sorting → desplazamiento → geometría → feedback → canales RGB → color final (escala, rotación, matiz, grano).'));
 }
 
 /* =====================================================================
@@ -4007,10 +4426,16 @@ const FACT=[
  {name:'★ Tracked cutout',p:{'on.mosaic':0,'on.track':0,'on.slide':1,'sl.live':100,'sl.border':0,'sl.n':8,'sl.every':85,'sl.life':45,'sl.follow':100,'tk.mode':1,'a.geo':0,'int':45},mx:[]},
  {name:'★ Garabato rosa',p:{'on.mosaic':0,'on.track':0,'on.roto':1,'ro.mode':1,'ro.fill':4,'ro.lcol':1,'ro.line':85,'ro.soft':22,'on.cam':1,'cm.warm':45,'cm.lift':30,'cm.vig':55,'cm.soft':15,'cm.bleed':10,'cm.scan':0,'cm.osd':0,'a.geo':0,'int':50},mx:[]},
  {name:'★ Siluetas de papel',p:{'on.mosaic':0,'on.track':0,'on.roto':1,'ro.mode':1,'ro.fill':1,'ro.line':0,'ro.soft':30,'sk.flat':1,'sk.auto':4,'sk.shadow':45,'a.geo':0,'int':50},mx:[]},
- {name:'★ Modulation líneas',p:{'on.mosaic':0,'on.track':0,'on.modu':1,'mu.md':0,'mu.om':55,'mu.di':120,'mu.col':0,'a.geo':0,'int':50},mx:[]},
- {name:'★ Modulation FM color',p:{'on.mosaic':0,'on.track':0,'on.modu':1,'mu.md':1,'mu.om':40,'mu.di':150,'mu.col':1,'mu.th':45,'mu.op':100,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Modulation Joy Division',p:{'on.mosaic':0,'on.track':0,'on.modu':1,'mu.md':0,'mu.om':30,'mu.di':200,'mu.th':14,'mu.opq':1,'mu.hide':0,'mu.cs':0,'mu.lp':45,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Modulation color original',p:{'on.mosaic':0,'on.track':0,'on.modu':1,'mu.md':0,'mu.om':65,'mu.di':90,'mu.th':22,'mu.cs':2,'mu.hide':1,'mu.bg':10,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Modulation líneas',p:{'on.mosaic':0,'on.track':0,'on.modu':1,'mu.md':0,'mu.om':55,'mu.di':120,'mu.cs':0,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Modulation FM color',p:{'on.mosaic':0,'on.track':0,'on.modu':1,'mu.md':1,'mu.om':40,'mu.di':150,'mu.cs':1,'mu.th':45,'mu.op':100,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Deep Map bokeh',p:{'on.mosaic':0,'on.track':0,'on.depth':1,'dp.md':5,'dp.af':1,'dp.frg':10,'dp.bl':30,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Deep Map isolíneas',p:{'on.mosaic':0,'on.track':0,'on.depth':1,'dp.md':7,'dp.cm':1,'dp.iso':16,'a.geo':0,'int':50},mx:[]},
  {name:'★ Deep Map',p:{'on.mosaic':0,'on.track':0,'on.depth':1,'dp.md':0,'dp.con':160,'a.geo':0,'int':50},mx:[]},
- {name:'★ Datamosh',p:{'on.mosaic':0,'on.track':0,'on.mosh':1,'dm.res':4,'dm.gain':130,'dm.kf':12,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Datamosh',p:{'on.mosaic':0,'on.track':0,'on.mosh':1,'dm.qp':34,'dm.gain':130,'dm.kf':12,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Datamosh bloom',p:{'on.mosaic':0,'on.track':0,'on.mosh':1,'dm.qp':44,'dm.gain':230,'dm.inr':55,'dm.db':30,'dm.kf':0,'dm.kick':0,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Datamosh transición',p:{'on.mosaic':0,'on.track':0,'on.mosh':1,'dm.qp':40,'dm.gain':160,'dm.part':70,'dm.ck':60,'dm.kf':0,'dm.kick':0,'a.geo':0,'int':50},mx:[]},
  {name:'★ Roto aislado',p:{'on.mosaic':0,'on.track':0,'on.roto':1,'ro.mode':0,'ro.line':45,'ro.cyc':1,'a.geo':0,'int':50},mx:[]},
  {name:'★ Luz neón',p:{'on.mosaic':0,'on.track':0,'on.flick':1,'fl.mode':1,'fl.int':90,'fl.spd':35,'fl.chaos':60,'fl.size':45,'fl.spill':45,'a.geo':0,'int':50},mx:[]},
  {name:'★ Pulso VJ',p:{'on.mosaic':1,'on.track':0,'on.flick':1,'int':72,'blk':44,'a.geo':1,'g.tri.w':50,'g.morph':35},
@@ -4312,7 +4737,7 @@ function wireGeneral(){
 }
 function saveLast(){try{stSet(LKEY,JSON.stringify(snapshotState()));}catch(e){}}
 
-buildTabs();buildCameraTab();buildEffectsTab();buildGenerativeTab();buildAudioUI();buildModTab();buildFxLab();buildPresetTab();
+buildTabs();buildCameraTab();buildEffectsTab();buildGenerativeTab();buildAudioUI();buildModTab();buildPresetTab();
 showTab('effects');
 wireGeneral();
 try{
