@@ -1972,7 +1972,7 @@ void main(){
 }`;
 SRC.fcs=`
 uniform sampler2D uImg,uF,uBl;
-uniform float uMd,uCs,uSeed,uPal,uOp,uFth,uOwn,uHue,uKe,uCub,uShp,uGap,uTint,uDbg,uSh,uNI,uOl;
+uniform float uMd,uCs,uSeed,uPal,uOp,uFth,uOwn,uHue,uKe,uCub,uShp,uGap,uTint,uDbg,uSh,uNI,uOl,uFe;
 uniform vec4 uI0[16];uniform vec4 uI1[16];
 vec3 hsv3(float h,float s,float v){vec3 q=abs(fract(vec3(h)+vec3(1.,2./3.,1./3.))*6.-3.);return v*mix(vec3(1.),clamp(q-1.,0.,1.),s);}
 float hh(vec2 p){return hash(p*1.37+uSeed*.731);}
@@ -2045,15 +2045,16 @@ float sdS(vec2 q,float t){
   if(t<6.5){vec2 h=vec2(q.x*.5,q.y*.5+.5);return sdHeart(h)*2.*.92;}
   if(t<7.5)return sdHex(q,.88);
   if(t<8.5)return min(max(abs(q.x)-.95,abs(q.y)-.32),max(abs(q.x)-.32,abs(q.y)-.95));
+  if(t>10.5){vec2 r=abs(q)-vec2(.82,.95);return length(max(r,0.))+min(max(r.x,r.y),0.);}
   vec2 w=abs(q)-vec2(.8,.24);return length(max(w,0.))+min(max(w.x,w.y),0.)-.2;
 }
 vec3 fillS(vec2 q,float id,vec2 c,vec2 rs,float sz,float asp,float so,out float ed){
   ed=1.;
   if(uMd<.5){return cubes(q*uCs*.3+id*17.3,so,ed);}
   if(uMd<1.5){return mosaicT(q*uCs*.25+id*13.7,so,ed);}
-  if(uMd<2.5){vec3 bl=texture(uBl,vUv).rgb;vec3 bc=blobs(q*uCs*.2+id*9.1,so);return mix(bl,bc*(.55+.7*lum(bl)),uTint);}
+  if(uMd<2.5){vec3 bl=texture(uBl,vUv).rgb;if(uTint<.01)return bl;vec3 bc=blobs(q*uCs*.2+id*9.1,so);return mix(bl,bc*(.55+.7*lum(bl)),uTint);}
   if(uMd<3.5){return palc(hh(vec2(id,3.7)+so));}
-  float cnt=2.+uCs*.5;vec2 cq=(floor(q*cnt*.5)+.5)/(cnt*.5);
+  float cnt=2.+uCs*.5;vec2 cq=(floor(q/.85*cnt*.5)+.5)/(cnt*.5)*.85;
   vec2 w=c+vec2(rs.y*cq.x-rs.x*cq.y,rs.x*cq.x+rs.y*cq.y)*sz;
   vec3 pc=texture(uBl,vec2(w.x/asp,w.y)).rgb;
   return mix(pc,palc(hh(vec2(id,3.7)+so)),uTint*.0)*1.;
@@ -2067,7 +2068,7 @@ vec3 shapesPass(vec3 img){
     float sn=sin(a.w),cs=cos(a.w);
     vec2 q=vec2(cs*dv.x+sn*dv.y,-sn*dv.x+cs*dv.y)/sz;
     float d=sdS(q,b.x);float aal=aa/sz;
-    float cv=smoothstep(aal,-aal,d);
+    float fe=uFe/100.*.3;float cv=smoothstep(aal+fe,-aal-fe,d);
     if(cv<=0.)continue;
     float ed;vec3 col=fillS(q,b.y,a.xy,vec2(sn,cs),sz,asp,b.y*7.31,ed);
     if(uMd<1.5)col=mix(vec3(.03),col,smoothstep(uGap/100.*(uMd<.5?.12:.3),uGap/100.*(uMd<.5?.12:.3)+.04,ed));
@@ -3352,6 +3353,11 @@ reg({id:'dm.blk',lab:'Tamaño de macrobloque',t:'e',opts:['Fino (~20 px)','Medio
 [['kick','Kick = nuevo I-frame'],['soft','Vectores sub-píxel (cuarto de pixel)'],['vis','Ver vectores y particiones'],['c420','Croma 4:2:0 (submuestreado)'],['pdup','Repetir vectores (P-dup)']].forEach(d=>{
   reg({id:'dm.'+d[0],lab:d[1],t:'b',lk:'efectos',get:()=>DM[d[0]],set:v=>{DM[d[0]]=v;if(d[0]==='pdup')DM.pg=1;}});
 });
+function applyRealMosh(){
+  const P={'dm.kf':0,'dm.kick':1,'dm.gain':230,'dm.part':60,'dm.inr':55,'dm.qp':46,'dm.dc':40,'dm.ck':70,'dm.db':25,'dm.pdup':1,'dm.vdec':8,'dm.ib':0,'dm.res':0,'dm.soft':1};
+  for(const k in P)setP(k,P[k]);DM.want=1;DM.pg=1;
+  try{toast('Datamosh real: sin I-frames, los vectores arrastran la imagen. Mueve la cámara o cambia de medio para que se derrita.');}catch(e){}
+}
 const mvA=[mkRT(54,96,F8),mkRT(54,96,F8)];
 mvA.forEach(r=>{gl.bindFramebuffer(gl.FRAMEBUFFER,r.fb);gl.clearColor(.5,.5,0,1);gl.clear(gl.COLOR_BUFFER_BIT);});
 function moshFree(){
@@ -3456,16 +3462,16 @@ function dpIdle(){if(DP.d[0]&&++DP.idle>120)dpFree();}const FCF=new Uint16Array(
 const FCU=('3uw.519 3uw.483 3uw.4nc 3px.3n4 3uy.42g 3uv.3uf 3ur.33f 28h.2xs 3uw.2es 3uw.22z 3uw.tr 3uw.552 3uw.58o 3uw.5cb 3uw.5d5 3uw.5g3 3uw.5ju 3uw.5oq 3uw.612 3uu.4ce 3nm.4ff t5.1yl 2tn.35s 2m4.36q 2ef.35r 24b.303 31a.345 2nw.2nk 2ut.2o5 2gp.2oh 2ar.2q8 1wu.364 329.6i4 25t.2wc tj.334 1mb.30q 2qu.44g 3n2.50o 3nq.58y 3e6.52k 376.555 3h4.595 3b4.59n 2w6.5m6 3r7.484 3qt.42i 1zm.2fd 33g.3ig 3be.48e 392.449 24x.43t 3qa.3us 2lo.26l 2ac.29g 1b1.1hu 3gc.2c2 310.2qb 2qh.5dk ip.5mt 3ez.4f4 3iz.4ig 2y4.5cz 310.5cu 24z.23j 39e.4cg 2z7.266 2yf.1z2 2k2.x9 1rv.1sg 2t9.1gj 1rs.2b7 1c5.25f 3nd.552 3g4.55p 39g.577 3fp.4h5 2zt.5cs 33y.5g9 344.5cs 3js.4ar 3bs.5cc 3hm.5cc 3o2.5cc 3le.60g 3n7.5oi 3nf.5jf 3nf.5fq 3ne.5d5 3av.5d5 3ah.5ff 39k.5hq 387.5k1 30d.4xo 3w.4bk 3uv.4h5 36s.5d6 35s.5ey 3m1.4n3 39f.4is 3kn.4ky 2vd.3ni 2ky.3tt 36d.47y 1va.151 28s.1jy 2ix.1z9 32z.5s1 3ep.20p 3be.1g6 36i.u9 28a.32u 1ot.3cy 36o.32u 1zf.2qq 3at.3do 3gj.455 1dm.3j4 1wp.3j0 27j.3lx 2kg.3jz 2ug.3g8 32u.3c7 3oc.34q 1gk.41j 1rm.2oy 3sb.4c8 34f.3qr 5f.33k 3ae.38s 32a.48g 221.2wq 3dz.406 8z.4z0 38f.2zk 3kk.3wh 1ue.60l 1j2.6f3 tw.468 1f0.5pn 11c.2kp 2z6.6tc 3se.4gy 2y8.3xa 1cg.32h 2gk.322 2ne.33a 321.5ha 1g7.4jh 3bq.7a9 2gm.6xj 21y.6pl 3uw.1gy 3uw.7d5 2tq.32s 318.31v 360.30n 1i6.2n1 2zz.2sn 2to.2qw 2ne.2qq 2gk.2rj 2bq.2sw g5.2gn 2bq.2zm 3uw.4rs 37i.4te 3ft.4d9 3le.4se 3uv.2pn 287.6br 2l5.6kw 3ed.6yo zn.63z 35k.2vv 3ik.3hi 3uv.70i 2wa.74q vq.4qu 3gn.5d5 3gg.5fq 3g7.5iu 3fk.5n0 3bg.5x0 350.5ah 33b.597 310.589 2u7.54f 1wv.4n1 3hs.38w 3d8.2rz 37m.2uf 36u.5cc 1rc.59w 3m3.2pz 36a.67f 3uw.3mi 3p4.3ez 3uw.3e4 3c1.3t4 3uv.6ot 3uv.6c9 3it.6bk 2np.5r2 2x9.4fg 2vz.60q 2gt.4ej 2r8.4nv 2a1.4so 3ge.6nl 366.3xb 2f8.5zd 2qd.69q 2i5.5fk 1gj.4zj 25q.5ij 116.59n 2lk.4z3 3bf.3ll 3ij.48e 3df.4b9 3lt.437 377.2l4 2wq.2ho 2nl.2gy 2ex.2hj 26r.2kk 1v0.2yc sm.3m8 22c.39y 2ar.3cc 2km.3cj 2ts.3ad 320.37r 38p.35y 24.3pk 3c9.4e7 3je.3p3 3nj.47l 3o9.4cm 3m5.4a7 3ck.4hs 3qb.4ce 3q1.4gi 3ah.30a 3dy.325 3h1.338 28h.2ub 24v.2sy 3zv.3n3 5hb.2xs 426.4ff 6wn.1yl 4w5.35s 53o.36q 5bd.35r 5lh.303 4oi.345 51w.2nk 4uz.2o5 593.2oh 5f1.2q8 5sy.364 4nh.6i5 5jz.2wc 6w9.334 63h.30q 4yw.44h 42q.50o 422.58y 4bm.52k 4im.555 48o.595 4eo.59n 4tl.5m9 3yj.481 3z3.42h 5q6.2fd 4ma.3ie 4ef.48e 4gq.448 5kv.43t 3zg.3us 544.26l 5fg.29h 6er.1hu 49g.2c2 4os.2qb 4za.5dj 773.5mt 4at.4f4 46t.4ig 4ro.5cz 4os.5cu 5kt.23k 4ge.4cg 4ql.266 4rd.1z3 55p.xb 5xx.1sg 4wj.1gk 5y0.2b8 6dn.25g 42f.552 49o.55p 4gc.577 4a3.4h5 4pz.5cs 4lu.5g9 4lo.5cs 460.4ar 4e0.5cc 486.5cc 41q.5cc 44d.60f 42l.5oi 42d.5jf 42d.5fq 42e.5d5 4ex.5d5 4fb.5ff 4g8.5hq 4hl.5k1 4pf.4xr 7lw.4bk 4j0.5d6 4k0.5ey 43r.4n3 4gd.4ir 455.4ky 4ub.3ni 54w.3ts 4jg.47x 5ui.151 5h0.1jz 56v.1za 4ms.5s2 4b3.20p 4ef.1g7 4je.ua 5hi.32u 60z.3cy 4j4.32t 5qd.2qq 4ey.3dl 49b.452 6c6.3j4 5t3.3j0 5ia.3lw 55b.3jz 4vb.3g8 4mx.3c5 41f.34o 697.41j 5y6.2oy 3xf.4cb 4ld.3qq 7kd.33k 4fb.38o 4ni.48f 5nr.2wq 4bq.406 7gt.4z0 4he.2zk 45d.3we 5ve.60m 66q.6f3 6vw.468 6as.5pn 6og.2kp 4ql.6tc 3xe.4gy 4rn.3x7 6dc.32h 598.322 52e.33a 4nr.5ha 69l.4jh 4ds.7ae 596.6xj 5nu.6pl 4w2.32s 4ok.31v 4jt.30n 67m.2n1 4pt.2sn 4w4.2qw 52e.2qq 598.2rj 5e2.2sw 79n.2gn 5e2.2zm 4ia.4td 49z.4d9 44e.4se 5hk.6bs 54m.6kx 4bb.6yq 6q5.63z 4k8.2vv 477.3hg 4ti.74q 6u2.4qu 495.5d5 49c.5fq 49l.5iu 4a8.5n0 4eb.5x2 4ks.5ah 4mh.597 4os.589 4vj.54b 5sw.4n1 480.38s 4cj.2ry 4i6.2uf 4iy.5cc 5yf.59w 43o.2px 4jg.67g 40o.3ey 4ds.3t3 46x.6bl 521.5r3 4si.4fg 4ts.60r 58y.4ej 4yk.4nv 5fr.4sn 49c.6nm 4jn.3xa 5aj.5ze 4zd.69q 57l.5fk 699.4zj 5k1.5ij 6om.59n 548.4z2 4ed.3lj 47a.48c 4cc.4b8 43s.439 4il.2l4 4t2.2ho 527.2gy 5av.2hj 5j1.2kk 5us.2yc 6x6.3m8 5ng.39x 5f1.3cc 555.3cj 4vz.3ad 4nr.37q 4h1.35v 7no.3pk 4dk.4e6 46e.3p1 42a.47p 41j.4cm 43n.4a7 4d8.4hr 3zf.4cf 3zr.4gj 4fc.30a 4br.31t 48q.332 5hb.2ub 5kx.2sy').split(' ').map(s=>s.split('.').map(x=>parseInt(x,36)/10000));
 
 /* ---------- CARAS: detección (MediaPipe Face Landmarker), seguimiento y formas fijas a la malla ---------- */
-const FC={sh:1,zone:0,cnt:1,sz:100,spr:50,rot:0,ol:0,roll:true,md:3,cs:26,seed:7,pal:0,op:100,fth:3,own:0,hue:200,ke:false,cub:65,shp:0,gap:30,tint:75,blr:55,n:2,sm:60,dbg:false};
+const FC={fe:0,sh:1,zone:0,cnt:1,sz:100,spr:50,rot:0,ol:0,roll:true,md:3,cs:26,seed:7,pal:0,op:100,fth:3,own:0,hue:200,ke:false,cub:65,shp:0,gap:30,tint:75,blr:55,n:2,sm:60,dbg:false};
 const FCT={lm:null,st:'idle',err:'',dev:'',tr:[],busy:false,lastTs:0,lastT:0,dur:0,src:null,rt:null,rw:0,rh:0,bl:[null,null],bw:0,bh:0,prog:null,vao:null,vb:null,ib:null,idLoc:null,idle:0,msg:'',statEl:null,statT:0,nDet:0};
 const FCK=new Float32Array(468);
 [33,7,163,144,145,153,154,155,133,173,157,158,159,160,161,246,362,382,381,380,374,373,390,249,263,466,388,387,386,385,384,398,78,95,88,178,87,14,317,402,318,324,308,415,310,311,312,13,82,81,80,191].forEach(i=>{FCK[i]=1;});
 rgOb(FC,'fc.',[['cs','Tamaño de las formas',6,60],['cub','Profundidad del cubo',0,100],['gap','Separación / línea oscura',0,100],['blr','Desenfoque gaussiano',0,100],['tint','Color sobre el desenfoque',0,100],
   ['hue','Tono (paleta mono)',0,360],['op','Opacidad %',0,100],['own','Color real de la cara %',0,100],['fth','Suavizado del borde (px)',0,24],['seed','Semilla de las formas',0,999],['n','Caras máximas',1,4],['sm','Suavizado del seguimiento',0,100]]);
 rgEn(FC,'fc.','md','Relleno',['Cubos','Mosaico de colores','Blur gaussiano','Color sólido','Pixelado (imagen real)']);
-rgEn(FC,'fc.','sh','Forma',['Cara completa (malla)','Cuadrado','Círculo','Triángulo','Estrella','Rombo','Corazón','Hexágono','Cruz','Antifaz (barra)','Aleatoria']);
+rgEn(FC,'fc.','sh','Forma',['Cara completa (malla)','Cuadrado','Círculo','Triángulo','Estrella','Rombo','Corazón','Hexágono','Cruz','Antifaz (barra)','Aleatoria','Rectángulo (cara)']);
 rgEn(FC,'fc.','zone','Dónde va',['Toda la cara','Ojos','Antifaz (entre los ojos)','Frente','Nariz','Boca','Mejillas','Dispersas']);
-rgOb(FC,'fc.',[['cnt','Cantidad por zona',1,6],['sz','Tamaño de la forma %',20,260],['spr','Dispersión %',0,100],['rot','Rotación extra (°)',-180,180],['ol','Contorno oscuro',0,100]]);
+rgOb(FC,'fc.',[['fe','Borde suave',0,100],['cnt','Cantidad por zona',1,6],['sz','Tamaño de la forma %',20,260],['spr','Dispersión %',0,100],['rot','Rotación extra (°)',-180,180],['ol','Contorno oscuro',0,100]]);
 rgBo(FC,'fc.','roll','Girar con la cabeza');
 rgEn(FC,'fc.','shp','Forma del mosaico',['Cuadrados','Triángulos','Hexágonos','Voronoi (irregular)']);
 rgEn(FC,'fc.','pal','Paleta',['Neón','Pastel','Primarios','Mono (según tono)','Un solo color (usa el tono)']);
@@ -3616,7 +3622,7 @@ function fcInst(tx){
     const rx=[Math.cos(roll),Math.sin(roll)],up=[-Math.sin(roll),Math.cos(roll)];
     let anc=[],bs=1;
     switch(FC.zone){
-      case 0:anc=[M(10,152)];bs=.6;break;
+      case 0:anc=[M(10,152,.5)];bs=.66;break;
       case 1:anc=[e1,e2];bs=.17;break;
       case 2:anc=[M(33,263)];bs=.5;break;
       case 3:anc=[M(10,168,.5)];bs=.27;break;
@@ -3654,10 +3660,11 @@ function facePass(a,tx){
   const needBl=FC.md===2||FC.md===4||(FC.own>0&&!shp);
   if(needBl){
     fcBlurEnsure();
-    const st=(FC.md===2?.6+FC.blr/100*5:(FC.md===4?1.6:2.5));
+    const st=(FC.md===2?(shp?1+FC.blr/100*11:.6+FC.blr/100*5):(FC.md===4?1.6:2.5));
     begin(P.fcblur,FCT.bl[0],FCT.bw,FCT.bh);tex('uImg',T[a].tex,0);U('uDir',[st,0]);draw3();
     begin(P.fcblur,FCT.bl[1],FCT.bw,FCT.bh);tex('uImg',FCT.bl[0].tex,0);U('uDir',[0,st]);draw3();
-    if(FC.md===2&&FC.blr>45){
+    const np=FC.md===2?(FC.blr>45?(shp&&FC.blr>65?4:2):1):1;
+    for(let r=1;r<np;r++){
       begin(P.fcblur,FCT.bl[0],FCT.bw,FCT.bh);tex('uImg',FCT.bl[1].tex,0);U('uDir',[st,0]);draw3();
       begin(P.fcblur,FCT.bl[1],FCT.bw,FCT.bh);tex('uImg',FCT.bl[0].tex,0);U('uDir',[0,st]);draw3();
     }
@@ -3665,7 +3672,7 @@ function facePass(a,tx){
   }
   begin(P.fcs,T[1-a],RW,RH);tex('uImg',T[a].tex,0);tex('uF',shp?T[a].tex:FCT.rt.tex,1);tex('uBl',blTex,2);
   U('uMd',FC.md);U('uCs',FC.cs);U('uSeed',FC.seed);U('uPal',FC.pal);U('uOp',FC.op/100);U('uFth',FC.fth);U('uOwn',FC.own/100);U('uHue',FC.hue);
-  U('uSh',shp?1:0);U('uNI',shp?FCI.n:0);U('uOl',FC.ol);
+  U('uFe',FC.fe);U('uSh',shp?1:0);U('uNI',shp?FCI.n:0);U('uOl',FC.ol);
   if(shp){const l0=loc('uI0'),l1=loc('uI1');if(l0)gl.uniform4fv(l0,FCI.a);if(l1)gl.uniform4fv(l1,FCI.b);}
   U('uKe',FC.ke?1:0);U('uCub',FC.cub/100);U('uShp',FC.shp);U('uGap',FC.gap);U('uTint',FC.tint/100);U('uDbg',FC.dbg?1:0);
   draw3();return 1-a;
@@ -4548,7 +4555,7 @@ function buildEffectSettings(box){
   }));
   box.append(fxDetails('CARAS · FORMA',b=>{
     sel(b,['fc.sh','fc.zone']);
-    sl(b,['fc.cnt','fc.sz','fc.spr','fc.rot','fc.ol']);
+    sl(b,['fc.fe','fc.cnt','fc.sz','fc.spr','fc.rot','fc.ol']);
     const c=H_('div','chips wrap');mkChip(c,RI['fc.roll']);b.append(c);
     b.append(H_('p','hint','Pon una forma de verdad sobre la cara: cuadrado, círculo, triángulo, estrella, rombo, corazón, hexágono, cruz o un antifaz. Se queda pegada al rostro: sigue su posición, su tamaño y se inclina con la cabeza. «Dónde va» elige toda la cara, los ojos, la frente, la nariz, la boca o las mejillas; con «Cantidad» repites la forma alrededor. «Cara completa (malla)» cubre el rostro como máscara que se deforma con los gestos.'));
   }));
@@ -5169,6 +5176,8 @@ function buildTabs(){
 
 /* ---- registro de los controles base ---- */
 EFFECTS.forEach(e=>reg({id:'on.'+e[0],lab:e[1],t:'b',lk:'efectos',get:()=>st.on[e[0]],set:v=>{st.on[e[0]]=v;}}));
+RI['on.mosh'].after=v=>{if(v)applyRealMosh();};
+
 [['int','Intensidad',0,100,'amt',()=>Math.round(st.intensity*100),v=>{st.intensity=v/100;}],
  ['blk','Bloque',8,120,'size',()=>st.block,v=>{st.block=v;}],
  ['sen','Movimiento',1,100,'amt',()=>st.sens,v=>{st.sens=v;}],
@@ -5527,10 +5536,12 @@ const FACT=[
  {name:'★ Teselas',p:{'on.mosaic':0,'on.track':0,'on.obj':1,'ob.mode':5,'ob.bg':0,'ob.anim':1,'ob.def':80,'a.geo':0,'int':50},mx:[]},
  {name:'★ Caras cubos',p:{'on.mosaic':0,'on.track':0,'on.face':1,'fc.sh':0,'fc.md':0,'a.geo':0,'int':50},mx:[]},
  {name:'★ Caras mosaico',p:{'on.mosaic':0,'on.track':0,'on.face':1,'fc.sh':0,'fc.md':1,'fc.cs':20,'fc.shp':3,'a.geo':0,'int':50},mx:[]},
- {name:'★ Caras cuadrado',p:{'on.mosaic':0,'on.track':0,'on.face':1,'fc.sh':1,'fc.zone':0,'fc.md':3,'fc.pal':0,'fc.cnt':1,'fc.sz':100,'fc.ol':0,'fc.roll':1,'a.geo':0,'int':50},mx:[]},
- {name:'★ Caras estrella',p:{'on.mosaic':0,'on.track':0,'on.face':1,'fc.sh':4,'fc.zone':1,'fc.md':3,'fc.pal':0,'fc.cnt':1,'fc.sz':130,'fc.ol':30,'fc.roll':1,'a.geo':0,'int':50},mx:[]},
- {name:'★ Caras triángulos',p:{'on.mosaic':0,'on.track':0,'on.face':1,'fc.sh':10,'fc.zone':7,'fc.md':3,'fc.pal':0,'fc.cnt':5,'fc.sz':100,'fc.spr':70,'fc.ol':0,'fc.roll':1,'a.geo':0,'int':50},mx:[]},
- {name:'★ Caras pixel antifaz',p:{'on.mosaic':0,'on.track':0,'on.face':1,'fc.sh':9,'fc.zone':2,'fc.md':4,'fc.cs':24,'fc.cnt':1,'fc.sz':100,'fc.ol':0,'fc.roll':1,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Caras cuadrado',p:{'on.mosaic':0,'on.track':0,'on.face':1,'fc.sh':1,'fc.zone':0,'fc.md':3,'fc.pal':0,'fc.cnt':1,'fc.sz':100,'fc.ol':0,'fc.fe':0,'fc.roll':1,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Caras estrella',p:{'on.mosaic':0,'on.track':0,'on.face':1,'fc.sh':4,'fc.zone':1,'fc.md':3,'fc.pal':0,'fc.cnt':1,'fc.sz':130,'fc.ol':30,'fc.fe':0,'fc.roll':1,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Caras triángulos',p:{'on.mosaic':0,'on.track':0,'on.face':1,'fc.sh':10,'fc.zone':7,'fc.md':3,'fc.pal':0,'fc.cnt':5,'fc.sz':100,'fc.spr':70,'fc.ol':0,'fc.fe':0,'fc.roll':1,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Caras mosaico pixel',p:{'on.mosaic':0,'on.track':0,'on.face':1,'fc.sh':1,'fc.zone':0,'fc.md':4,'fc.cs':18,'fc.cnt':1,'fc.sz':100,'fc.ol':0,'fc.fe':0,'fc.op':100,'fc.roll':1,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Caras blur gaussiano',p:{'on.mosaic':0,'on.track':0,'on.face':1,'fc.sh':11,'fc.zone':0,'fc.md':2,'fc.blr':75,'fc.tint':0,'fc.cnt':1,'fc.sz':130,'fc.ol':0,'fc.fe':60,'fc.op':100,'fc.roll':1,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Caras pixel antifaz',p:{'on.mosaic':0,'on.track':0,'on.face':1,'fc.sh':9,'fc.zone':2,'fc.md':4,'fc.cs':24,'fc.cnt':1,'fc.sz':100,'fc.ol':0,'fc.fe':0,'fc.roll':1,'a.geo':0,'int':50},mx:[]},
  {name:'★ Caras blur',p:{'on.mosaic':0,'on.track':0,'on.face':1,'fc.sh':0,'fc.md':2,'fc.blr':70,'fc.tint':70,'fc.cs':10,'a.geo':0,'int':50},mx:[]},
  {name:'★ Escaneo 3D',p:{'on.mosaic':0,'on.track':0,'on.scan':1,'sc.col':0,'sc.orb':28,'a.geo':0,'int':50},mx:[]},
  {name:'★ Escaneo radar verde',p:{'on.mosaic':0,'on.track':0,'on.scan':1,'sc.col':2,'sc.sw':30,'sc.sr':1,'sc.bg':6,'sc.orb':20,'a.geo':0,'int':50},mx:[]},
