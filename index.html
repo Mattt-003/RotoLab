@@ -2470,6 +2470,8 @@ function useDemo(){stopStream();vid.pause();vid.srcObject=null;st.source='demo';
 /* ---------- lentes y zoom (como la app Cámara) ---------- */
 const ZM={z:1,zs:1,min:1,max:10,lens:'wide',devs:{},hw:null,hwF:1,busy:false,want:null,sf:1,info:null,bar:null,btns:[],lastLbl:'',t:0};
 const LENS_BASE={uw:.5,wide:1,tele:4,front:1};
+const LENS_MM={.5:13,1:24,2:48,4:100,8:200};
+ZM.dig=false;ZM.full=false;
 const LENS_NAME={uw:'ultra gran angular',wide:'gran angular',tele:'teleobjetivo',front:'frontal'};
 async function scanLenses(){
   try{
@@ -2488,8 +2490,9 @@ async function scanLenses(){
   zoomLimits();buildZoomBar();
 }
 function zoomLimits(){
-  ZM.min=(st.facing==='environment'&&ZM.devs.uw)?.5:1;
-  ZM.max=10;
+  const back=st.facing==='environment';
+  ZM.min=(back&&ZM.devs.uw)?.5:1;
+  ZM.max=ZM.dig?10:(back&&ZM.devs.tele?4:1);
   ZM.z=Math.min(ZM.max,Math.max(ZM.min,ZM.z));ZM.zs=Math.min(ZM.max,Math.max(ZM.min,ZM.zs));
 }
 function desiredLens(z){
@@ -2507,7 +2510,7 @@ function setupTrackZoom(){
   }catch(e){}
 }
 async function openCam(){
-  const base={width:{ideal:1080},height:{ideal:1920},frameRate:{ideal:30}};
+  const base=ZM.full?{width:{ideal:1440},height:{ideal:1920},aspectRatio:{ideal:3/4},frameRate:{ideal:30}}:{width:{ideal:1080},height:{ideal:1920},frameRate:{ideal:30}};
   const id=ZM.devs[ZM.lens],strict=id&&(ZM.lens!=='wide'||ZM.devs.uw||ZM.devs.tele);
   const tries=[];
   tries.push(Object.assign({},base,strict?{deviceId:{exact:id}}:{facingMode:{ideal:st.facing}}));
@@ -2533,7 +2536,7 @@ async function switchLens(l){
 function zoomTick(){
   const n=performance.now(),dt=Math.min(.1,Math.max(.001,(n-(ZM.t||n))/1000));ZM.t=n;
   const d=ZM.z-ZM.zs;
-  ZM.zs=Math.abs(d)<.003?ZM.z:ZM.zs+d*(1-Math.exp(-dt*12));
+  ZM.zs=(!ZM.dig||Math.abs(d)<.003)?ZM.z:ZM.zs+d*(1-Math.exp(-dt*12));
   if(st.source==='camera'){
     const dl=desiredLens(ZM.zs);if(dl!==ZM.lens&&!ZM.busy)switchLens(dl);
   }
@@ -2552,7 +2555,13 @@ function zoomTick(){
   zoomLabel();
   return ZM.sf;
 }
+function lensStops(){
+  const back=st.facing==='environment';
+  if(ZM.dig)return ZSTOPS.filter(s=>s>=ZM.min-.001&&s<=ZM.max);
+  return back?[.5,1,4].filter(s=>s>=ZM.min-.001&&s<=ZM.max&&(s!==4||ZM.devs.tele)):[1];
+}
 function setZoom(z,instant){
+  if(!ZM.dig){const L=lensStops();let b=L[0],bd=1e9;L.forEach(s=>{const d=Math.abs(Math.log(z/s));if(d<bd){bd=d;b=s;}});z=b;}
   ZM.z=Math.min(ZM.max,Math.max(ZM.min,z));
   if(instant)ZM.zs=ZM.z;
 }
@@ -2560,9 +2569,11 @@ const ZSTOPS=[.5,1,2,4,8];
 function buildZoomBar(){
   if(!ZM.bar){ZM.bar=document.createElement('div');ZM.bar.id='zoombar';$('#app').append(ZM.bar);}
   ZM.bar.textContent='';ZM.btns=[];
-  ZSTOPS.filter(s=>s>=ZM.min-.001&&s<=ZM.max).forEach(s=>{
+  const LS=lensStops();
+  ZM.bar.hidden=true;
+  (st.facing==='user'&&!ZM.dig?[]:LS).forEach(s=>{
     const b=document.createElement('button');b.type='button';b.className='zb';b.dataset.z=s;
-    b.textContent=(s===.5?'.5':s)+'';
+    b.textContent=String(LENS_MM[s]);b.title=LENS_MM[s]+' mm';
     b.addEventListener('click',e=>{e.stopPropagation();setZoom(s);});
     ZM.bar.append(b);ZM.btns.push(b);
   });
@@ -2570,13 +2581,13 @@ function buildZoomBar(){
   if(ZM.info){
     const names=['uw','wide','tele'].filter(k=>k==='wide'||ZM.devs[k]).map(k=>LENS_NAME[k]);
     ZM.info.textContent=st.facing==='user'
-      ?'Cámara frontal: el zoom es digital. Pellizca la pantalla o usa los botones de zoom.'
-      :'Lentes detectados: '+names.join(', ')+'. Pellizca la pantalla o usa los botones de zoom; la app cambia de lente sola como la cámara del iPhone'+(ZM.devs.tele?'':' (sin teleobjetivo detectado: del 2x en adelante es zoom digital)')+'.';
+      ?'Cámara frontal: un solo lente, sin zoom digital.'
+      :'Lentes reales detectados: '+names.join(', ')+'. iPhone 17 Pro: 13 mm (0,5×), 24 mm (1×) y 100 mm (4×). Los botones cambian de lente real; el 2× (48 mm) y el 8× (200 mm) de la app Cámara son recortes del sensor, por eso aquí están apagados salvo que actives «Zoom digital».';
   }
 }
 function zoomLabel(force){
   if(!ZM.bar)return;
-  const show=st.source!=='none';
+  const show=st.source!=='none'&&ZM.btns.length>0;
   if(ZM.bar.hidden===show)ZM.bar.hidden=!show;
   const z=ZM.zs;let best=null,bd=1e9;
   ZM.btns.forEach(b=>{const d=Math.abs(Math.log(z/(+b.dataset.z)));if(d<bd){bd=d;best=b;}});
@@ -2585,7 +2596,7 @@ function zoomLabel(force){
   ZM.btns.forEach(b=>{
     const act=b===best,exact=Math.abs(z-(+b.dataset.z))<.05;
     b.classList.toggle('on',act);
-    b.textContent=act&&!exact?(z<10?z.toFixed(1):'10')+'×':(+b.dataset.z===.5?'.5':b.dataset.z)+(act?'×':'');
+    b.textContent=act&&!exact?(z<10?z.toFixed(1):'10')+'×':LENS_MM[+b.dataset.z]+(act?' mm':'');
   });
 }
 if(navigator.mediaDevices&&navigator.mediaDevices.addEventListener)navigator.mediaDevices.addEventListener('devicechange',()=>{if(st.source==='camera')scanLenses();});
@@ -2935,6 +2946,8 @@ const clampN=(v,a,b)=>v<a?a:(v>b?b:v);
 const REG=[],RI={};
 /* o: {id,lab,t:'r'|'b'|'e', min,max,step, get,set, lk, rg, opts, fmt} */
 function reg(o){o.def=o.get();REG.push(o);RI[o.id]=o;return o;}
+reg({id:'cam.dig',lab:'Zoom digital (recorte)',t:'b',np:true,lk:'none',get:()=>ZM.dig,set:v=>{ZM.dig=v;zoomLimits();setZoom(ZM.z,true);buildZoomBar();}});
+reg({id:'cam.full',lab:'Campo completo 3:4 (como foto de Cámara)',t:'b',np:true,lk:'none',get:()=>ZM.full,set:v=>{ZM.full=v;if(v&&RI.fmt)RI.fmt.set(4);if(st.source==='camera'&&!ZM.busy){ZM.busy=true;openCam().then(()=>{needInit=true;}).catch(()=>{}).then(()=>{ZM.busy=false;});}}});
 function setP(id,v,quiet){
   const o=RI[id];if(!o){console.warn('param desconocido',id);return;}
   if(o.t==='b')v=!!(+v||v===true);
@@ -5235,6 +5248,7 @@ function buildCameraTab(){
   act.append(bF,bS,bX);box.append(act);
   const g=H_('div','ap-grid');mkSelect(g,RI.fmt);mkSelect(g,RI.res);box.append(g);
   const gc=H_('div','chips wrap');mkChip(gc,RI['ui.glass']);mkChip(gc,RI['ui.autorot']);box.append(gc);
+  const gz=H_('div','chips wrap');mkChip(gz,RI['cam.dig']);mkChip(gz,RI['cam.full']);box.append(gz);
   ZM.info=H_('p','hint','');box.append(ZM.info);buildZoomBar();
   box.append(H_('p','hint','Salida 1080×1920 (Stories). “Auto” baja la resolución interna sola si el teléfono no llega a los cuadros por segundo; el archivo final sigue siendo 1080×1920. Roto: sal del cuadro, toca Fijar fondo y vuelve a entrar.'));
 }
