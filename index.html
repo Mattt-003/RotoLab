@@ -6845,11 +6845,11 @@ void main(){
 #w3d .tSl select{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:10px;padding:7px 8px;font:600 13px var(--sans,system-ui)}
 #w3d .tRow select{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:999px;padding:0 12px;min-height:34px;font:600 13px var(--sans,system-ui)}
 `;document.head.append(css);
-  const body=document.body,M3={on:false,frames:[],busy:false,timers:[],max:10,autoN:7};
+  const body=document.body,M3={on:false,frames:[],busy:false,timers:[],max:10,autoN:3,dest:'3d'};
   const MAXD=1440;
   /* ---------- captura ---------- */
   const tray=document.createElement('div');tray.id='m3dTray';tray.hidden=true;
-  tray.innerHTML='<span id="m3dTxt"></span><button id="m3dDone" type="button" hidden>Listo</button><button id="m3dAuto" type="button">Auto</button><button id="m3dN" type="button" aria-label="Cantidad de fotos automáticas">7</button><button id="m3dDest" type="button" aria-label="Qué crear con las fotos">3D</button><button id="m3dGal" type="button">Galería</button><button id="m3dX" type="button" aria-label="Salir de foto 3D">✕</button>';
+  tray.innerHTML='<span id="m3dTxt"></span><button id="m3dDone" type="button" hidden>Listo</button><button id="m3dAuto" type="button">Auto</button><button id="m3dN" type="button" aria-label="Cantidad de fotos">3</button><button id="m3dDest" type="button" aria-label="Qué crear con las fotos">3D</button><button id="m3dGal" type="button">Galería</button><button id="m3dX" type="button" aria-label="Salir de foto 3D">✕</button>';
   body.append(tray);
   const ghost=document.createElement('img');ghost.id='m3dGhost';ghost.alt='';ghost.hidden=true;body.append(ghost);
   const gal=document.createElement('input');gal.id='f3dFile';gal.type='file';gal.accept='image/*';gal.multiple=true;gal.hidden=true;body.append(gal);
@@ -6858,9 +6858,9 @@ void main(){
   const label=()=>{
     const n=M3.frames.length;
     if(!M3.on){shot.textContent='Foto';return;}
-    shot.textContent='Foto '+(n+1)+'/'+M3.max;
+    shot.textContent='Foto '+(n+1)+'/'+M3.autoN;
     txt().textContent=n===0?'Foto 3D · toma 1':(n<3?'Mueve un poco el teléfono · '+(n+1):'Sigue o toca Listo · '+(n+1));
-    document.getElementById('m3dDone').hidden=n<3;
+    document.getElementById('m3dDone').hidden=n<3||n>=M3.autoN;
     tray.classList.toggle('has',n>0);
   };
   function ghostShow(){
@@ -6882,7 +6882,7 @@ void main(){
   function take(){
     if(st.source==='none')return;
     flash();M3.frames.push(grab());
-    if(M3.frames.length>=M3.max){const fr=M3.frames.slice();reset();goFrames(fr);}
+    if(M3.frames.length>=Math.min(M3.max,M3.autoN)){const fr=M3.frames.slice();reset();goFrames(fr);}
     else{label();ghostShow();}
   }
   window.m3dActive=()=>M3.on;
@@ -6890,7 +6890,7 @@ void main(){
   btn.addEventListener('click',()=>setOn(!M3.on));
   document.getElementById('m3dX').addEventListener('click',()=>setOn(false));
   document.getElementById('m3dDone').addEventListener('click',()=>{if(M3.frames.length>=3){const fr=M3.frames.slice();reset();goFrames(fr);}});
-  document.getElementById('m3dN').addEventListener('click',e=>{const o=[5,7,10];M3.autoN=o[(o.indexOf(M3.autoN)+1)%o.length];e.target.textContent=M3.autoN;toast('Auto tomará '+M3.autoN+' fotos');});
+  document.getElementById('m3dN').addEventListener('click',e=>{const o=[3,5,7,10];M3.autoN=o[(o.indexOf(M3.autoN)+1)%o.length];e.target.textContent=M3.autoN;label();toast('Tomarás '+M3.autoN+' fotos (más fotos = más suave)');});
   document.getElementById('m3dAuto').addEventListener('click',()=>{
     if(M3.busy||st.source==='none')return;
     reset();M3.busy=true;const N=M3.autoN;txt().textContent='Mueve despacio hacia un lado →';
@@ -6912,6 +6912,13 @@ void main(){
   const goFrames=(fr)=>{if(M3.dest==='lx'&&window.openLX){setOn(false);window.openLX(fr);}else openEditor(fr);};
   document.getElementById('m3dDest').addEventListener('click',()=>{M3.dest=M3.dest==='lx'?'3d':'lx';document.getElementById('m3dDest').textContent=M3.dest==='lx'?'Larga exp.':'3D';toast(M3.dest==='lx'?'Las fotos irán a Larga exposición (apoya el teléfono)':'Las fotos irán a Foto 3D (mueve un poco el teléfono)');});
   window.f3dPick=()=>gal.click();
+  window.f3dCamera=async(dest)=>{
+    M3.dest=dest||'3d';document.getElementById('m3dDest').textContent=M3.dest==='lx'?'Larga exp.':'3D';
+    if(st.source==='none'){try{await startCamera();}catch(e){}
+      for(let i=0;i<60&&st.source==='none';i++)await new Promise(r=>setTimeout(r,250));}
+    if(st.source==='none'){toast('No pude abrir la cámara. Prueba con la galería.');return;}
+    setOn(true);toast(M3.dest==='lx'?'Apoya el teléfono y toca Foto '+M3.autoN+' veces':'Toca Foto '+M3.autoN+' veces moviendo un poco el teléfono');
+  };
   gal.addEventListener('change',async e=>{
     const fs=Array.from(e.target.files||[]);e.target.value='';if(!fs||fs.length<2){if(fs&&fs.length)toast('Elige entre 3 y 10 fotos tomadas moviendo un poco el teléfono.');return;}
     const fr=await loadImgs(fs);if(fr.length<2){toast('No pude abrir esas fotos.');return;}
@@ -7265,7 +7272,8 @@ void main(){
   sh.innerHTML=`<div class="xTop"><button class="xB" data-x="close" type="button">Cerrar</button><b></b><span style="width:70px"></span></div><h2>Estudio</h2>
 <div class="shList"><button class="shCard" data-go="dx"><b>Doble exposición</b><span>Funde dos fotos con máscara, mezcla, color y pincel. El retrato se llena de paisaje.</span></button>
 <button class="shCard" data-go="lx"><b>Larga exposición</b><span>Con varias fotos: seda de agua, estelas de luz, estroboscopio y quitar gente o cosas en movimiento.</span></button>
-<button class="shCard" data-go="3d"><b>Foto 3D</b><span>De 3 a 10 fotos moviendo el teléfono se anima con profundidad. También con el botón 3D de la cámara.</span></button>
+<button class="shCard" data-go="3dc"><b>Foto 3D con la cámara</b><span>Abre la cámara y tomas 3 fotos moviendo un poco el teléfono (puedes subir a 5, 7 o 10). También hay modo Auto.</span></button>
+<button class="shCard" data-go="3d"><b>Foto 3D desde la galería</b><span>Elige 2 a 10 fotos que ya tengas tomadas desde posiciones parecidas.</span></button>
 <button class="shCard" data-go="rev"><b>Revelado</b><span>Acabados de película, flash directo, anaglifo, fuga de luz y glitch sobre una foto.</span></button></div>`;
   body.append(sh);
   const hub={open(){sh.hidden=false;}};
@@ -7273,7 +7281,7 @@ void main(){
   sh.addEventListener('click',e=>{
     const x=e.target.closest('[data-x]'),g=e.target.closest('[data-go]');
     if(x&&x.dataset.x==='close')sh.hidden=true;
-    if(g){const k=g.dataset.go;if(k==='dx')window.openDX();else if(k==='lx')window.pickLX();else if(k==='3d'){window.f3dPick&&window.f3dPick();}else if(k==='rev')window.openStudio&&window.openStudio();}
+    if(g){const k=g.dataset.go;if(k==='dx')window.openDX();else if(k==='lx')window.pickLX();else if(k==='3d'){window.f3dPick&&window.f3dPick();}else if(k==='3dc'){sh.hidden=true;window.f3dCamera&&window.f3dCamera('3d');}else if(k==='rev')window.openStudio&&window.openStudio();}
   });
   /* utilidades */
   const loadImg=async(file,maxd)=>{
@@ -7477,8 +7485,8 @@ void main(){
   window.__dx={D,setA,setB,applyLook,LOOKS};
   /* =================== LARGA EXPOSICIÓN =================== */
   const lx=mkOv('lx','Larga exposición',`<div class="xView"><canvas class="xCv" id="lxCv" width="2" height="2" hidden></canvas>
-<div class="xEmpty" id="lxEmpty"><h2>Larga exposición</h2><p>Elige de 3 a 10 fotos tomadas desde el mismo lugar (ráfaga o con el teléfono apoyado).<br>También puedes tomarlas con la cámara: botón 3D → <b>Larga exp.</b></p>
-<button class="xB p" id="lxPick" type="button">Elegir fotos</button></div></div>
+<div class="xEmpty" id="lxEmpty"><h2>Larga exposición</h2><p>Elige de 3 a 10 fotos tomadas desde el mismo lugar (ráfaga o con el teléfono apoyado).<br>O tómalas con la cámara apoyando el teléfono.</p>
+<button class="xB p" id="lxCam" type="button">Tomar con la cámara</button><button class="xB" id="lxPick" type="button">Elegir de la galería</button></div></div>
 <div class="xPanel" id="lxPanel" hidden><div class="xChips" id="lxModes"></div><div class="xBody" id="lxBody"></div></div>`);
   const $l=q=>lx.querySelector(q),lcv=$l('#lxCv'),lctx=lcv.getContext('2d');
   const L={fr:[],AF:[],mode:0,amt:60,thr:30,stab:0,sat:105,con:105,bw:0,w:2,h:2,med:null,busy:false};
@@ -7544,6 +7552,7 @@ void main(){
   const fL=fileIn(true);
   window.pickLX=()=>{lx.hidden=false;};
   $l('#lxPick').addEventListener('click',()=>fL.click());
+  $l('#lxCam').addEventListener('click',()=>{lx.hidden=true;window.f3dCamera&&window.f3dCamera('lx');});
   fL.addEventListener('change',async e=>{const fs=Array.from(e.target.files||[]);e.target.value='';if(fs.length<3){if(fs.length)toast('Elige entre 3 y 10 fotos.');return;}
     const cs=[];for(const f of fs.slice(0,10)){const c=await loadImg(f,1600);if(c)cs.push(c);}
     if(cs.length<3){toast('No pude abrir esas fotos.');return;}
