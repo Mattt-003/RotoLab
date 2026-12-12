@@ -7270,10 +7270,10 @@ void main(){
   /* ---------- inicio del estudio ---------- */
   const sh=document.createElement('div');sh.id='sh';sh.className='sx';sh.hidden=true;
   sh.innerHTML=`<div class="xTop"><button class="xB" data-x="close" type="button">Cerrar</button><b></b><span style="width:70px"></span></div><h2>Estudio</h2>
-<div class="shList"><button class="shCard" data-go="dx"><b>Doble exposición</b><span>Funde dos fotos con máscara, mezcla, color y pincel. El retrato se llena de paisaje.</span></button>
+<div class="shList"><button class="shCard" data-go="sc"><b>Cámara del estudio</b><span>Pantalla aparte con su propia cámara: Foto 3D con cuenta atrás y ráfaga guiada, o Doble exposición viendo la 1.ª foto superpuesta.</span></button>
+<button class="shCard" data-go="dx"><b>Doble exposición con fotos</b><span>Elige dos fotos de tu galería y fúndelas con máscara, mezcla, color y pincel.</span></button>
 <button class="shCard" data-go="lx"><b>Larga exposición</b><span>Con varias fotos: seda de agua, estelas de luz, estroboscopio y quitar gente o cosas en movimiento.</span></button>
-<button class="shCard" data-go="3dc"><b>Foto 3D con la cámara</b><span>Abre la cámara y tomas 3 fotos moviendo un poco el teléfono (puedes subir a 5, 7 o 10). También hay modo Auto.</span></button>
-<button class="shCard" data-go="3d"><b>Foto 3D desde la galería</b><span>Elige 2 a 10 fotos que ya tengas tomadas desde posiciones parecidas.</span></button>
+<button class="shCard" data-go="3d"><b>Foto 3D con fotos</b><span>Elige 2 a 10 fotos que ya tengas tomadas desde posiciones parecidas.</span></button>
 <button class="shCard" data-go="rev"><b>Revelado</b><span>Acabados de película, flash directo, anaglifo, fuga de luz y glitch sobre una foto.</span></button></div>`;
   body.append(sh);
   const hub={open(){sh.hidden=false;}};
@@ -7281,7 +7281,7 @@ void main(){
   sh.addEventListener('click',e=>{
     const x=e.target.closest('[data-x]'),g=e.target.closest('[data-go]');
     if(x&&x.dataset.x==='close')sh.hidden=true;
-    if(g){const k=g.dataset.go;if(k==='dx')window.openDX();else if(k==='lx')window.pickLX();else if(k==='3d'){window.f3dPick&&window.f3dPick();}else if(k==='3dc'){sh.hidden=true;window.f3dCamera&&window.f3dCamera('3d');}else if(k==='rev')window.openStudio&&window.openStudio();}
+    if(g){const k=g.dataset.go;if(k==='dx')window.openDX();else if(k==='lx')window.pickLX();else if(k==='3d'){window.f3dPick&&window.f3dPick();}else if(k==='sc'){window.openStudioCam&&window.openStudioCam('3d');}else if(k==='rev')window.openStudio&&window.openStudio();}
   });
   /* utilidades */
   const loadImg=async(file,maxd)=>{
@@ -7462,6 +7462,7 @@ void main(){
   fB.addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f||!needGL())return;const c=await loadImg(f,2048);if(!c){toast('No pude abrir esa foto.');return;}setB(c);$d('#dxB').textContent='2 · Foto de la capa ✓';if(D.loaded===3){dxRender();}ready();});
   $d('#dxA').addEventListener('click',()=>fA.click());$d('#dxB').addEventListener('click',()=>fB.click());
   window.openDX=()=>{if(!needGL())return;dx.hidden=false;};
+  window.dxFrom=(a,b)=>{if(!needGL())return;dx.hidden=false;setA(a);setB(b);$d('#dxA').textContent='1 · Foto base ✓';$d('#dxB').textContent='2 · Foto de la capa ✓';dxRender();ready();};
   dx.addEventListener('click',e=>{const x=e.target.closest('[data-x]');if(!x)return;
     if(x.dataset.x==='close')dx.hidden=true;
     else if(x.dataset.x==='save'){if(D.loaded!==3)return;D.orig=0;dxRender();dcv.toBlob(b=>{if(b)openViewer(b);},'image/jpeg',.95);}});
@@ -7560,6 +7561,155 @@ void main(){
     window.openLX(fixed);});
   lx.addEventListener('click',e=>{const x=e.target.closest('[data-x]');if(!x)return;if(x.dataset.x==='close')lx.hidden=true;else if(x.dataset.x==='save'){lcv.toBlob(b=>{if(b)openViewer(b);},'image/jpeg',.95);}});
   window.__lx={L,lxRender};
+})();
+
+/* =====================================================================
+   CÁMARA DEL ESTUDIO: pantalla aparte con su propia cámara para Foto 3D y Doble exposición.
+   Foto 3D: cuenta atrás + ráfaga guiada mientras balanceas el teléfono (o toma manual con fantasma de la anterior).
+   Doble exposición: tomas la foto 1 y la ves superpuesta mientras encuadras la foto 2.
+   ===================================================================== */
+(function studioCam(){
+  const css=document.createElement('style');css.textContent=`
+#sc{z-index:39;background:#000}
+#sc video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+#sc video.mir{transform:scaleX(-1)}
+#scGh{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.5;pointer-events:none;mix-blend-mode:screen}
+#scGh.mir{transform:scaleX(-1)}
+#sc .scTop{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:max(12px,env(safe-area-inset-top,0px)) 14px 8px;background:linear-gradient(#000a,#0000)}
+#sc .scTop b{font:600 15px var(--sans,system-ui);letter-spacing:-.01em}
+#sc .scBtn{border:0;color:#fff;background:rgba(255,255,255,.16);border-radius:999px;padding:9px 14px;font:600 14px var(--sans,system-ui)}
+#sc .scBtn:active{background:rgba(255,255,255,.3)}
+#scBig{position:absolute;left:0;right:0;top:34%;text-align:center;font:800 120px/1 var(--sans,system-ui);color:#fff;text-shadow:0 4px 30px #0009;pointer-events:none}
+#scGuide{position:absolute;left:18px;right:18px;top:max(70px,calc(env(safe-area-inset-top,0px) + 62px));text-align:center;font:600 15px/1.35 var(--sans,system-ui);color:#fff;text-shadow:0 1px 10px #000c;pointer-events:none}
+#scSway{position:absolute;left:50%;top:58%;width:210px;height:34px;margin-left:-105px;pointer-events:none;opacity:0;transition:opacity .25s}
+#scSway.on{opacity:1}
+#scSway i{position:absolute;top:4px;left:0;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 0 18px #fff8;animation:scSw 1.3s ease-in-out infinite alternate}
+#scSway:before{content:'';position:absolute;left:8px;right:8px;top:16px;height:2px;background:rgba(255,255,255,.45);border-radius:2px}
+@keyframes scSw{to{left:184px}}
+#scDots{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 188px);display:flex;justify-content:center;gap:7px;pointer-events:none}
+#scDots i{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.35)}
+#scDots i.on{background:#fff}
+#sc .scBot{position:absolute;left:0;right:0;bottom:0;padding:14px 16px calc(env(safe-area-inset-bottom,0px) + 16px);background:linear-gradient(#0000,#000b);display:flex;flex-direction:column;align-items:center;gap:12px}
+#sc .scRow{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
+#sc .scSeg button,#sc .scChip{border:0;color:#fff;background:rgba(255,255,255,.14);border-radius:999px;padding:8px 14px;font:600 13.5px var(--sans,system-ui)}
+#sc .scSeg button.on,#sc .scChip.on{background:#fff;color:#000}
+#scShut{width:74px;height:74px;border-radius:50%;border:4px solid #fff;background:rgba(255,255,255,.2);padding:0;position:relative}
+#scShut:after{content:'';position:absolute;inset:6px;border-radius:50%;background:#fff;transition:transform .12s}
+#scShut:active:after{transform:scale(.86)}
+#scShut[disabled]{opacity:.45}
+#scShot{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+#scShot.f{animation:scF .35s ease-out}
+@keyframes scF{from{opacity:.9}to{opacity:0}}
+`;document.head.append(css);
+  const body=document.body;
+  const sc=document.createElement('div');sc.id='sc';sc.className='sx';sc.hidden=true;
+  sc.innerHTML=`<video id="scV" playsinline muted autoplay></video><img id="scGh" alt="" hidden>
+<div class="scTop"><button class="scBtn" id="scClose" type="button">Cerrar</button><b id="scTitle">Foto 3D</b><span class="row" style="display:flex;gap:8px"><button class="scBtn" id="scGal" type="button">Galería</button><button class="scBtn" id="scFlip" type="button" aria-label="Girar cámara">↺</button></span></div>
+<div id="scGuide"></div><div id="scSway"><i></i></div><div id="scBig"></div><div id="scDots"></div>
+<div class="scBot"><div class="scRow" id="scOpts"></div><div class="scRow"><button class="scBtn" id="scAux" type="button" hidden>Listo</button><button id="scShut" type="button" aria-label="Disparar"></button><span style="width:0"></span></div><div class="scRow scSeg" id="scMode"><button data-m="3d" class="on" type="button">Foto 3D</button><button data-m="dx" type="button">Doble exposición</button></div></div><div id="scShot"></div>`;
+  body.append(sc);
+  const $=s=>sc.querySelector(s),V=$('#scV'),GH=$('#scGh'),G=$('#scGuide'),BIG=$('#scBig'),DOTS=$('#scDots'),SW=$('#scSway'),SH=$('#scShut'),AUX=$('#scAux'),OPT=$('#scOpts');
+  const S={mode:'3d',facing:'environment',stream:null,n:5,auto:true,frames:[],busy:false,timers:[],a:null,prevMain:false,open:false};
+  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+  const gal=document.createElement('input');gal.type='file';gal.accept='image/*';gal.hidden=true;body.append(gal);
+  async function startCam(){
+    stopCam();
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('Este navegador no da acceso a la cámara aquí.');return false;}
+    const tries=[{width:{ideal:1080},height:{ideal:1920},facingMode:{ideal:S.facing}},{facingMode:{ideal:S.facing}},true];
+    let ns=null,err=null;
+    for(const v of tries){try{ns=await navigator.mediaDevices.getUserMedia({video:v,audio:false});break;}catch(e){err=e;if(e&&e.name==='NotAllowedError')break;}}
+    if(!ns){toast(err&&err.name==='NotAllowedError'?'La cámara está bloqueada. Acepta el permiso en Ajustes › Safari › Cámara.':'No pude abrir la cámara. Usa «Galería».');return false;}
+    S.stream=ns;V.srcObject=ns;try{await V.play();}catch(e){}
+    V.classList.toggle('mir',S.facing==='user');GH.classList.toggle('mir',S.facing==='user');return true;
+  }
+  function stopCam(){if(S.stream){S.stream.getTracks().forEach(t=>t.stop());S.stream=null;}V.srcObject=null;}
+  function grab(maxd){
+    const w=V.videoWidth,h=V.videoHeight;if(!w||!h)return null;
+    const k=Math.min(1,maxd/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);
+    const x=c.getContext('2d');if(S.facing==='user'){x.translate(c.width,0);x.scale(-1,1);}x.drawImage(V,0,0,c.width,c.height);return c;
+  }
+  const flash=()=>{const f=$('#scShot');f.classList.remove('f');void f.offsetWidth;f.classList.add('f');};
+  function dots(n,on){DOTS.innerHTML='';for(let i=0;i<n;i++){const d=document.createElement('i');if(i<on)d.className='on';DOTS.append(d);}}
+  const clearT=()=>{S.timers.forEach(clearTimeout);S.timers=[];S.busy=false;SW.classList.remove('on');BIG.textContent='';};
+  function ghost(c){if(!c){GH.hidden=true;return;}GH.src=c.toDataURL('image/jpeg',.6);GH.hidden=false;}
+  function opts(){
+    OPT.innerHTML='';
+    const chip=(t,on,fn)=>{const b=document.createElement('button');b.type='button';b.className='scChip'+(on?' on':'');b.textContent=t;b.addEventListener('click',fn);OPT.append(b);return b;};
+    if(S.mode==='3d'){
+      [3,5,7,10].forEach(n=>chip(n+' fotos',S.n===n,()=>{S.n=n;reset3();}));
+      chip(S.auto?'Auto':'Manual',true,()=>{S.auto=!S.auto;reset3();});
+    }else if(S.a){chip('↺ Repetir foto 1',false,()=>{S.a=null;resetDx();});}
+  }
+  function reset3(){
+    clearT();S.frames=[];ghost(null);AUX.hidden=true;opts();dots(S.n,0);SH.disabled=false;
+    G.textContent=S.auto?'Toca el botón: cuenta atrás y '+S.n+' fotos mientras mueves el teléfono despacio de lado a lado, sin girarlo. Mantén al sujeto en el centro.':'Toma la 1.ª foto; luego mueve un poco el teléfono y toma las demás (ves la anterior como fantasma). Sujeto siempre en el centro.';
+  }
+  function resetDx(){
+    clearT();ghost(S.a);AUX.hidden=true;opts();DOTS.innerHTML='';SH.disabled=false;
+    G.textContent=S.a?'Foto 2 · encuadra la capa que va por encima (ves la foto 1 de fondo). Texturas, paisajes, luces o flores.':'Foto 1 · la base. Ideal: un retrato o una silueta con fondo claro y liso.';
+  }
+  function setMode(m){S.mode=m;sc.querySelectorAll('#scMode button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));$('#scTitle').textContent=m==='3d'?'Foto 3D':'Doble exposición';S.a=null;if(m==='3d')reset3();else resetDx();}
+  async function finish3(){
+    const fr=S.frames.slice();clearT();S.frames=[];
+    if(!window.__f3d||!window.__f3d.openEditor){toast('El editor 3D no está disponible.');return;}
+    window.__f3d.openEditor(fr);setTimeout(reset3,600);
+  }
+  async function shoot3(){
+    if(S.busy)return;
+    if(S.auto){
+      S.busy=true;SH.disabled=true;S.frames=[];dots(S.n,0);
+      for(let i=3;i>0;i--){BIG.textContent=i;await sleep(750);if(!S.open||!S.busy)return;}
+      BIG.textContent='';SW.classList.add('on');G.textContent='Mueve el teléfono despacio hacia un lado →';
+      for(let i=0;i<S.n;i++){
+        const c=grab(1280);if(c){S.frames.push(c);flash();dots(S.n,S.frames.length);}
+        if(i<S.n-1){await sleep(430);if(!S.open||!S.busy)return;}
+      }
+      SW.classList.remove('on');await finish3();
+    }else{
+      const c=grab(1280);if(!c)return;S.frames.push(c);flash();dots(S.n,S.frames.length);ghost(c);
+      AUX.hidden=S.frames.length<3||S.frames.length>=S.n;AUX.textContent='Listo ('+S.frames.length+')';
+      G.textContent='Foto '+(S.frames.length+1<=S.n?S.frames.length+1:S.n)+' de '+S.n+' · mueve un poco el teléfono y alinea con el fantasma';
+      if(S.frames.length>=S.n)await finish3();
+    }
+  }
+  function shootDx(){
+    if(!S.a){const c=grab(2048);if(!c)return;S.a=c;flash();ghost(c);resetDx();return;}
+    const c=grab(2048);if(!c)return;flash();const a=S.a;S.a=null;ghost(null);
+    if(window.dxFrom)window.dxFrom(a,c);setTimeout(resetDx,600);
+  }
+  SH.addEventListener('click',()=>{if(S.mode==='3d')shoot3();else shootDx();});
+  AUX.addEventListener('click',()=>{if(S.frames.length>=3)finish3();});
+  $('#scMode').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.m);});
+  $('#scFlip').addEventListener('click',async()=>{S.facing=S.facing==='user'?'environment':'user';clearT();await startCam();if(S.mode==='3d')reset3();else resetDx();});
+  $('#scGal').addEventListener('click',()=>{gal.multiple=S.mode==='3d';gal.click();});
+  gal.addEventListener('change',async e=>{
+    const fs=Array.from(e.target.files||[]);e.target.value='';if(!fs.length)return;
+    const ld=async(f,m)=>{const url=URL.createObjectURL(f),im=new Image();try{await new Promise((ok,ko)=>{im.onload=ok;im.onerror=ko;im.src=url;});}catch(x){URL.revokeObjectURL(url);return null;}
+      const k=Math.min(1,m/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(url);return c;};
+    if(S.mode==='3d'){
+      if(fs.length<2){toast('Elige entre 2 y 10 fotos tomadas moviendo un poco el teléfono.');return;}
+      const fr=[];for(const f of fs.slice(0,10)){const c=await ld(f,1280);if(c)fr.push(c);}
+      if(fr.length<2){toast('No pude abrir esas fotos.');return;}
+      const W=fr[0].width,H=fr[0].height;
+      const fx=fr.map(c=>{if(c.width===W&&c.height===H)return c;const d=document.createElement('canvas');d.width=W;d.height=H;const s=Math.max(W/c.width,H/c.height);d.getContext('2d').drawImage(c,(W-c.width*s)/2,(H-c.height*s)/2,c.width*s,c.height*s);return d;});
+      window.__f3d.openEditor(fx);
+    }else{
+      const c=await ld(fs[0],2048);if(!c){toast('No pude abrir esa foto.');return;}
+      if(!S.a){S.a=c;resetDx();ghost(c);}else{const a=S.a;S.a=null;ghost(null);window.dxFrom&&window.dxFrom(a,c);setTimeout(resetDx,600);}
+    }
+  });
+  async function open(mode){
+    S.open=true;sc.hidden=false;
+    if(st.source==='camera'){S.prevMain=true;stopStream();}
+    setMode(mode||'3d');
+    const ok=await startCam();if(!ok)toast('Sin cámara: usa «Galería» para elegir fotos.');
+  }
+  function close(){
+    clearT();S.open=false;sc.hidden=true;stopCam();ghost(null);
+    if(S.prevMain){S.prevMain=false;try{startCamera();}catch(e){}}
+  }
+  $('#scClose').addEventListener('click',close);
+  window.openStudioCam=open;
 })();
 
 function wireGeneral(){
