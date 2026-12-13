@@ -17,6 +17,8 @@
 html,body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
 button,.chip,[role=tab]{touch-action:manipulation}
 @media (prefers-reduced-motion:reduce){.stDemo{animation-duration:.01ms!important}}
+#viewer{position:fixed!important;z-index:70!important}
+#toast{position:fixed!important;z-index:90!important}
 </style>
 </head>
 <body>
@@ -5684,7 +5686,7 @@ function segRow(box,id,cls,labels,subs){
 function buildSalidaTab(){
   const box=$$('#tp-salida');
   secTitle(box,'Estudio de fotos');
-  {const ac=H_('div','actions');const b=H_('button','act');b.type='button';b.append('Abrir estudio',H_('small','','doble exposición, 3D y más'));b.addEventListener('click',()=>window.studioHome&&window.studioHome());ac.append(b);box.append(ac);
+  {const ac=H_('div','actions');ac.style.gridTemplateColumns='1fr';const b=H_('button','act');b.type='button';b.append('Abrir estudio',H_('small','','doble exposición, 3D y más'));b.addEventListener('click',()=>window.studioHome&&window.studioHome());ac.append(b);box.append(ac);
    box.append(HB('El estudio es aparte del VFX en vivo: herramientas para fotos con procesado lento y calidad completa. Doble exposición, larga exposición (estelas, quitar gente), Foto 3D y Revelado de película.'));}
   secTitle(box,'Formato');
   const dims=[[14,25],[19,24],[21,21],[27,15],[21,21]];
@@ -6185,7 +6187,7 @@ function importText(txt){
    RANDOMIZE INTELIGENTE — reproducible con semilla
    ===================================================================== */
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
-const RMODES=[['analog','Analog'],['digital','Digital'],['geometric','Geometric'],['chaotic','Chaotic'],['minimal','Minimal'],['aggressive','Aggressive']];
+const RMODES=[['analog','Analógico'],['digital','Digital'],['geometric','Geométrico'],['chaotic','Caótico'],['minimal','Mínimo'],['aggressive','Agresivo']];
 const RLOCKS=[['efectos','Efectos'],['basico','Básicos'],['audio','Audio'],['geo','Geometría'],['fxlab','FX Lab'],['mod','Modulación'],['color','Color']];
 const RND={mode:0,seed:4242,amount:80,locks:{}};
 const PROFILES={
@@ -6273,7 +6275,7 @@ function buildPresetTab(){
   seed.addEventListener('change',()=>{RND.seed=clampN(Math.floor(+seed.value||0),0,999999);seed.value=RND.seed;});
   seedL.append(H_('span',null,'Semilla'),seed);g1.append(seedL);box.append(g1);
   const g2=H_('div','sliders');
-  mkSlider(g2,{lab:'Amount',min:0,max:100,step:1,fmt:v=>v+'%',get:()=>RND.amount,set:v=>{RND.amount=v;}});box.append(g2);
+  mkSlider(g2,{lab:'Intensidad',min:0,max:100,step:1,fmt:v=>v+'%',get:()=>RND.amount,set:v=>{RND.amount=v;}});box.append(g2);
   box.append(H_('div','ap-sub','Bloquear (no se aleatoriza)'));
   const lc=H_('div','chips wrap');
   RLOCKS.forEach(l=>{
@@ -6289,7 +6291,7 @@ function buildPresetTab(){
   const bVar=H_('button','act','Guardar variación');bVar.type='button';
   bVar.addEventListener('click',()=>{const d=snapshotState();d.rnd={mode:RMODES[RND.mode][0],seed:RND.seed,amount:RND.amount};addPreset(RMODES[RND.mode][1]+' #'+RND.seed,'var',d);toast('Variación guardada.');});
   act.append(bReg,bApp,bVar);box.append(act);
-  box.append(H_('p','hint','Con Amount 100% la misma semilla y modo dan siempre la misma combinación. Con menos, la variación parte del estado actual: usa “Guardar variación” para fijarla.'));
+  box.append(H_('p','hint','Con intensidad 100% la misma semilla y modo dan siempre la misma combinación. Con menos, la variación parte del estado actual: usa “Guardar variación” para fijarla.'));
 
   secTitle(box,'Presets');
   const nr=H_('div','ap-row two'),name=H_('input','txt');name.type='text';name.placeholder='Nombre del preset';name.maxLength=40;name.autocomplete='off';
@@ -7247,6 +7249,8 @@ body .sx button,body .sx select{min-height:44px!important}
 .sx .xB{min-height:38px;padding:0 16px;border:0;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font:600 14.5px var(--sans,system-ui);box-shadow:inset 0 .5px 0 rgba(255,255,255,.35);white-space:nowrap}
 .sx .xB.p{background:#fff;color:#0b0d12}.sx .xB:disabled{opacity:.35}
 .sx .xB[aria-pressed=true]{background:#fff;color:#0b0d12}
+.sx #dxCmp{position:absolute;right:22px;bottom:14px;border:0;border-radius:999px;padding:0 16px;color:#fff;background:rgba(0,0,0,.55);font:600 13px var(--sans,system-ui);touch-action:none;-webkit-user-select:none;user-select:none}
+.sx #dxCmp:active{background:#fff;color:#000}
 .sx .xView{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:6px 14px;position:relative}
 .sx canvas.xCv{max-width:100%;max-height:100%;border-radius:14px;box-shadow:0 14px 50px rgba(0,0,0,.6);touch-action:none;-webkit-touch-callout:none}
 .sx .xEmpty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:24px}
@@ -7315,7 +7319,7 @@ void main(){vec3 s=texture(uT,vUv).rgb*.227;float w[4]=float[4](.194,.121,.054,.
   /* =================== DOBLE EXPOSICIÓN =================== */
   const dx=mkOv('dx','Doble exposición',`<div class="xView"><canvas class="xCv" id="dxCv" width="2" height="2" hidden></canvas>
 <div class="xEmpty" id="dxEmpty"><h2>Doble exposición</h2><p>Elige dos fotos: la <b>base</b> (un retrato, mejor con fondo claro) y la <b>capa</b> (paisaje, textura, flores…).</p>
-<button class="xB p" id="dxA" type="button">1 · Foto base</button><button class="xB" id="dxB" type="button">2 · Foto de la capa</button></div></div>
+<button class="xB p" id="dxA" type="button">1 · Foto base</button><button class="xB" id="dxB" type="button">2 · Foto de la capa</button></div><button id="dxCmp" type="button" hidden aria-label="Mantén para ver la foto original">Original</button></div>
 <div class="xPanel" id="dxPanel" hidden><div class="xHint" id="dxHint">Arrastra para mover la capa · pellizca para escalar y girar</div><div class="xChips" id="dxLooks"></div><div class="xTabs" id="dxTabs"></div><div class="xBody" id="dxBody"></div></div>`);
   const $d=q=>dx.querySelector(q);
   const dcv=$d('#dxCv');let g2=null;try{g2=dcv.getContext('webgl2',{antialias:false,alpha:false,preserveDrawingBuffer:true});}catch(e){}
@@ -7445,14 +7449,15 @@ void main(){
     const g=document.createElement('div');g.className='xG';const r=document.createElement('div');r.className='xRow';
     const R=()=>dxRender();
     if(name==='mez'){g.append(sel(D,'Modo de mezcla','mode',[[0,'Pantalla'],[1,'Aclarar'],[2,'Multiplicar'],[3,'Superponer'],[4,'Luz suave'],[5,'Diferencia'],[6,'Silueta (fondo liso)']],()=>{buildTab('mez');R();}),rng(D,'Opacidad de la capa 2','op',0,100,1,R,v=>v+'%'));
-      if(D.mode===6)g.append(sel(D,'Fondo','bg',[[0,'Blanco'],[1,'Crema'],[2,'Negro']],R));}
+      if(D.mode===6)g.append(sel(D,'Fondo','bg',[[0,'Blanco'],[1,'Crema'],[2,'Negro']],R));
+      r.append(mkBtn('✦ Sorpréndeme',surprise,'p'));}
     else if(name==='mas'){
       g.append(sel(D,'La capa 2 aparece en','inv',[[0,'Zonas oscuras'],[1,'Zonas claras']],R),rng(D,'Fuerza de la máscara','mask',0,100,1,R,v=>v+'%'),rng(D,'Umbral','thr',10,90,1,R),rng(D,'Suavidad del borde','soft',2,60,1,R),rng(D,'Máscara difusa','mb',0,100,1,R,v=>v+'%'),rng(D,'Tamaño del pincel','brush',15,200,1,null));
       const tools=[['Mover capa 2',0],['Pincel: mostrar capa',1],['Pincel: ocultar capa',2]],bs=[];
       tools.forEach(t=>{const b=mkBtn(t[0],()=>{D.tool=t[1];bs.forEach((x,i)=>x.setAttribute('aria-pressed',i===D.tool?'true':'false'));$d('#dxHint').textContent=D.tool===0?'Arrastra para mover la capa · pellizca para escalar y girar':'Pinta con el dedo sobre la foto';});b.setAttribute('aria-pressed',D.tool===t[1]?'true':'false');bs.push(b);r.append(b);});
-      r.append(mkBtn('Detectar sujeto',()=>{const ok=autoSubject();toast(ok?'Sujeto detectado: la capa 2 va dentro. Retoca con el pincel.':'No pude separar el sujeto del fondo; usa el pincel.');}));
-      r.append(mkBtn('Invertir sujeto',()=>{invPaint();}));
-      r.append(mkBtn('Borrar pincel',()=>{D.pctx.fillStyle='rgb(128,128,128)';D.pctx.fillRect(0,0,D.pc.width,D.pc.height);upM();dxRender();}));
+      r.append(mkBtn('Detectar sujeto',()=>{snap();const ok=autoSubject();toast(ok?'Sujeto detectado: la capa 2 va dentro. Retoca con el pincel.':'No pude separar el sujeto del fondo; usa el pincel.');}));
+      r.append(mkBtn('Invertir sujeto',()=>{snap();invPaint();}),mkBtn('Deshacer',undo));
+      r.append(mkBtn('Borrar pincel',()=>{snap();D.pctx.fillStyle='rgb(128,128,128)';D.pctx.fillRect(0,0,D.pc.width,D.pc.height);upM();dxRender();}));
     }else if(name==='col'){
       g.append(rng(D,'Base en B/N','abw',0,100,1,R,v=>v+'%'),rng(D,'Contraste base','acon',70,160,1,R,v=>v+'%'),rng(D,'Capa 2 en B/N','bmono',0,100,1,R,v=>v+'%'),rng(D,'Saturación capa 2','bsat',0,160,1,R,v=>v+'%'),rng(D,'Contraste capa 2','bcon',70,160,1,R,v=>v+'%'),rng(D,'Capa 2 onírica (desenfoque)','dream',0,100,1,R,v=>v+'%'),
         sel(D,'Tono','toneK',TONES.map((t,i)=>[i,t[0]]),()=>{if(D.toneK&&!D.tone)D.tone=60;buildTab('col');R();}),rng(D,'Intensidad del tono','tone',0,100,1,R,v=>v+'%'));
@@ -7502,10 +7507,28 @@ void main(){
     for(let i=0;i<N;i++){const v=Math.round(Math.min(1,Math.max(0,ft[i]))*255);im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=v;im.data[i*4+3]=255;}
     D.pctx.putImageData(im,0,0);upM();dxRender();return true;
   }
+  /* deshacer del pincel / detectar sujeto / invertir */
+  const UND=[];
+  function snap(){try{UND.push(D.pctx.getImageData(0,0,D.pc.width,D.pc.height));if(UND.length>14)UND.shift();}catch(e){}}
+  function undo(){const im=UND.pop();if(!im){toast('Nada que deshacer');return;}D.pctx.putImageData(im,0,0);upM();dxRender();}
+  const cmp=$d('#dxCmp');
+  const cmpSet=v=>{D.orig=v;dxRender();};
+  cmp.addEventListener('pointerdown',e=>{e.preventDefault();try{cmp.setPointerCapture(e.pointerId);}catch(x){}cmpSet(1);});
+  ['pointerup','pointercancel','lostpointercapture'].forEach(n=>cmp.addEventListener(n,()=>{if(D.orig)cmpSet(0);}));
+  /* «Sorpréndeme»: look al azar pero coherente (parte de un look real y lo varía con criterio) */
+  function surprise(){
+    const i=(Math.random()*LOOKS.length)|0;applyLook(i);
+    const r=(a,b)=>a+Math.random()*(b-a),pick=a=>a[(Math.random()*a.length)|0];
+    D.z=r(.85,1.7);D.rot=pick([0,0,r(-.35,.35),Math.PI]);D.tx=r(-.12,.12);D.ty=r(-.12,.12);D.flip=Math.random()<.35?1:0;
+    D.op=Math.max(60,Math.min(100,D.op+r(-12,8)));D.bloom=Math.max(0,Math.min(80,D.bloom+r(-10,25)));D.gr=Math.max(8,Math.min(60,D.gr+r(-8,14)));
+    D.leak=Math.random()<.4?r(15,50):D.leak;D.dream=Math.random()<.4?r(10,40):D.dream;
+    if(D.mode!==6&&Math.random()<.35){D.toneK=1+((Math.random()*6)|0);D.tone=r(45,80);}
+    buildTab(D.tab);dxRender();toast('Look: '+LOOKS[i][0]+' + variación');
+  }
   function upM(){const g=g2;g.bindTexture(g.TEXTURE_2D,D.tM);g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,D.pc);}
   function swap(){if(D.loaded!==3)return;const a=D.A,b=D.B;setA(b);setB(a);D.tx=D.ty=0;D.z=1;D.rot=0;dxRender();}
   const fA=fileIn(),fB=fileIn();
-  const ready=()=>{if(D.loaded===3){$d('#dxEmpty').hidden=true;dcv.hidden=false;$d('#dxPanel').hidden=false;dx.querySelector('[data-x=save]').disabled=false;if(!$d('#dxLooks').children.length){LOOKS.forEach((l,i)=>{const b=document.createElement('button');b.type='button';b.textContent=l[0];b.addEventListener('click',()=>applyLook(i));$d('#dxLooks').append(b);});}applyLook(D.look||0);}};
+  const ready=()=>{if(D.loaded===3){$d('#dxEmpty').hidden=true;dcv.hidden=false;$d('#dxPanel').hidden=false;$d('#dxCmp').hidden=false;dx.querySelector('[data-x=save]').disabled=false;if(!$d('#dxLooks').children.length){LOOKS.forEach((l,i)=>{const b=document.createElement('button');b.type='button';b.textContent=l[0];b.addEventListener('click',()=>applyLook(i));$d('#dxLooks').append(b);});}applyLook(D.look||0);}};
   fA.addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f||!needGL())return;const c=await loadImg(f,3072);if(!c){toast('No pude abrir esa foto.');return;}setA(c);$d('#dxA').textContent='1 · Foto base ✓';if(D.loaded===3){dxRender();}ready();});
   fB.addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f||!needGL())return;const c=await loadImg(f,2048);if(!c){toast('No pude abrir esa foto.');return;}setB(c);$d('#dxB').textContent='2 · Foto de la capa ✓';if(D.loaded===3){dxRender();}ready();});
   $d('#dxA').addEventListener('click',()=>fA.click());$d('#dxB').addEventListener('click',()=>fB.click());
@@ -7520,7 +7543,7 @@ void main(){
   const paint=(e)=>{const[u,v,r]=toP(e);const pw=D.pc.width,ph=D.pc.height,rad=D.brush*(pw/r.width)*.5,ctx=D.pctx;
     const gr=ctx.createRadialGradient(u*pw,v*ph,0,u*pw,v*ph,rad);const c=D.tool===1?'255,255,255':'0,0,0';
     gr.addColorStop(0,'rgba('+c+',.55)');gr.addColorStop(1,'rgba('+c+',0)');ctx.fillStyle=gr;ctx.fillRect(u*pw-rad,v*ph-rad,rad*2,rad*2);upM();dxRender();};
-  dcv.addEventListener('pointerdown',e=>{try{dcv.setPointerCapture(e.pointerId);}catch(x){}P.set(e.pointerId,[e.clientX,e.clientY]);last=null;if(D.tool&&P.size===1)paint(e);});
+  dcv.addEventListener('pointerdown',e=>{try{dcv.setPointerCapture(e.pointerId);}catch(x){}P.set(e.pointerId,[e.clientX,e.clientY]);last=null;if(D.tool&&P.size===1){snap();paint(e);}});
   dcv.addEventListener('pointermove',e=>{
     if(!P.has(e.pointerId))return;const old=P.get(e.pointerId);P.set(e.pointerId,[e.clientX,e.clientY]);
     if(D.tool){if(P.size===1)paint(e);return;}
@@ -7627,6 +7650,8 @@ void main(){
 #sc .scTop b{font:600 15px var(--sans,system-ui);letter-spacing:-.01em}
 #sc .scBtn{border:0;color:#fff;background:rgba(255,255,255,.16);border-radius:999px;padding:9px 14px;font:600 14px var(--sans,system-ui)}
 #sc .scBtn:active{background:rgba(255,255,255,.3)}
+#scGrid{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .2s;background:linear-gradient(90deg,transparent calc(33.33% - .5px),rgba(255,255,255,.35) calc(33.33% - .5px),rgba(255,255,255,.35) calc(33.33% + .5px),transparent calc(33.33% + .5px),transparent calc(66.66% - .5px),rgba(255,255,255,.35) calc(66.66% - .5px),rgba(255,255,255,.35) calc(66.66% + .5px),transparent calc(66.66% + .5px)),linear-gradient(0deg,transparent calc(33.33% - .5px),rgba(255,255,255,.35) calc(33.33% - .5px),rgba(255,255,255,.35) calc(33.33% + .5px),transparent calc(33.33% + .5px),transparent calc(66.66% - .5px),rgba(255,255,255,.35) calc(66.66% - .5px),rgba(255,255,255,.35) calc(66.66% + .5px),transparent calc(66.66% + .5px))}
+#scGrid.on{opacity:1}
 #scBig{position:absolute;left:0;right:0;top:34%;text-align:center;font:800 120px/1 var(--sans,system-ui);color:#fff;text-shadow:0 4px 30px #0009;pointer-events:none}
 #scGuide{position:absolute;left:18px;right:18px;top:max(70px,calc(env(safe-area-inset-top,0px) + 62px));text-align:center;font:600 15px/1.35 var(--sans,system-ui);color:#fff;text-shadow:0 1px 10px #000c;pointer-events:none}
 #scSway{position:absolute;left:50%;top:58%;width:210px;height:34px;margin-left:-105px;pointer-events:none;opacity:0;transition:opacity .25s}
@@ -7653,11 +7678,13 @@ void main(){
   const sc=document.createElement('div');sc.id='sc';sc.className='sx';sc.hidden=true;
   sc.innerHTML=`<video id="scV" playsinline muted autoplay></video><img id="scGh" alt="" hidden>
 <div class="scTop"><button class="scBtn" id="scClose" type="button">Cerrar</button><b id="scTitle">Foto 3D</b><span class="row" style="display:flex;gap:8px"><button class="scBtn" id="scGal" type="button">Galería</button><button class="scBtn" id="scFlip" type="button" aria-label="Girar cámara">↺</button></span></div>
-<div id="scGuide"></div><div id="scSway"><i></i></div><div id="scBig"></div><div id="scDots"></div>
+<div id="scGrid"></div><div id="scGuide"></div><div id="scSway"><i></i></div><div id="scBig"></div><div id="scDots"></div>
 <div class="scBot"><div class="scRow" id="scOpts"></div><div class="scRow"><button class="scBtn" id="scAux" type="button" hidden>Listo</button><button id="scShut" type="button" aria-label="Disparar"></button><span style="width:0"></span></div><div class="scRow scSeg" id="scMode"><button data-m="3d" class="on" type="button">Foto 3D</button><button data-m="dx" type="button">Doble exposición</button></div></div><div id="scShot"></div>`;
   body.append(sc);
   const $=s=>sc.querySelector(s),V=$('#scV'),GH=$('#scGh'),G=$('#scGuide'),BIG=$('#scBig'),DOTS=$('#scDots'),SW=$('#scSway'),SH=$('#scShut'),AUX=$('#scAux'),OPT=$('#scOpts');
-  const S={mode:'3d',facing:'environment',stream:null,n:5,auto:true,frames:[],busy:false,timers:[],a:null,prevMain:false,open:false};
+  const S={mode:'3d',facing:'environment',stream:null,n:5,auto:true,frames:[],busy:false,timers:[],a:null,prevMain:false,open:false,grid:true};
+  try{const j=JSON.parse(localStorage.getItem('rl.sc')||'{}');if([3,5,7,10].includes(j.n))S.n=j.n;if(typeof j.auto==='boolean')S.auto=j.auto;if(typeof j.grid==='boolean')S.grid=j.grid;if(j.facing==='user'||j.facing==='environment')S.facing=j.facing;}catch(e){}
+  const keep=()=>{try{localStorage.setItem('rl.sc',JSON.stringify({n:S.n,auto:S.auto,grid:S.grid,facing:S.facing}));}catch(e){}};
   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   const gal=document.createElement('input');gal.type='file';gal.accept='image/*';gal.hidden=true;body.append(gal);
   async function startCam(){
@@ -7684,9 +7711,11 @@ void main(){
     OPT.innerHTML='';
     const chip=(t,on,fn)=>{const b=document.createElement('button');b.type='button';b.className='scChip'+(on?' on':'');b.textContent=t;b.addEventListener('click',fn);OPT.append(b);return b;};
     if(S.mode==='3d'){
-      [3,5,7,10].forEach(n=>chip(n+' fotos',S.n===n,()=>{S.n=n;reset3();}));
-      chip(S.auto?'Auto':'Manual',true,()=>{S.auto=!S.auto;reset3();});
+      [3,5,7,10].forEach(n=>chip(n+' fotos',S.n===n,()=>{S.n=n;keep();reset3();}));
+      chip(S.auto?'Auto':'Manual',true,()=>{S.auto=!S.auto;keep();reset3();});
     }else if(S.a){chip('↺ Repetir foto 1',false,()=>{S.a=null;resetDx();});}
+    chip('▦',S.grid,()=>{S.grid=!S.grid;keep();$('#scGrid').classList.toggle('on',S.grid);opts();}).setAttribute('aria-label','Cuadrícula');
+    $('#scGrid').classList.toggle('on',S.grid);
   }
   function reset3(){
     clearT();S.frames=[];ghost(null);AUX.hidden=true;opts();dots(S.n,0);SH.disabled=false;
@@ -7756,7 +7785,7 @@ void main(){
   SH.addEventListener('click',()=>{if(S.mode==='3d')shoot3();else shootDx();});
   AUX.addEventListener('click',()=>{if(S.frames.length>=3)finish3();});
   $('#scMode').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.m);});
-  $('#scFlip').addEventListener('click',async()=>{S.facing=S.facing==='user'?'environment':'user';clearT();await startCam();if(S.mode==='3d')reset3();else resetDx();});
+  $('#scFlip').addEventListener('click',async()=>{S.facing=S.facing==='user'?'environment':'user';keep();clearT();await startCam();if(S.mode==='3d')reset3();else resetDx();});
   $('#scGal').addEventListener('click',()=>{gal.multiple=S.mode==='3d';gal.click();});
   gal.addEventListener('change',async e=>{
     const fs=Array.from(e.target.files||[]);e.target.value='';if(!fs.length)return;
@@ -7790,6 +7819,8 @@ void main(){
   window.openStudioCam=open;
 })();
 
+/* el visor de exportación va a nivel de body para quedar por encima de todo (tira de capas, estudio, ajustes) */
+(function viewerTop(){['viewer','toast'].forEach(i=>{const v=document.getElementById(i);if(v&&v.parentElement!==document.body)document.body.append(v);});})();
 /* ícono para «Añadir a pantalla de inicio» (iOS pide PNG) */
 (function touchIcon(){try{
   const c=document.createElement('canvas');c.width=c.height=180;const x=c.getContext('2d');
