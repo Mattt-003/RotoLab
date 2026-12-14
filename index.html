@@ -1266,7 +1266,7 @@ void main(){
   vec2 t=1./vec2(216.,384.);
   float sh=0.,sh2=0.;
   for(int i=-2;i<=2;i++)for(int j=-2;j<=2;j++){
-    vec2 q=vUv+vec2(float(i),float(j))*t*2.5;
+    vec2 q=vUv+vec2(float(i),float(j))*t*6.5;   /* área ancha: la nitidez describe objetos, no bordes */
     float l=texture(uCur,q).a;
     float n=(texture(uCur,q+vec2(t.x*1.5,0.)).a+texture(uCur,q-vec2(t.x*1.5,0.)).a+texture(uCur,q+vec2(0.,t.y*1.5)).a+texture(uCur,q-vec2(0.,t.y*1.5)).a)*.25;
     sh+=abs(l-n);
@@ -1283,8 +1283,9 @@ void main(){
   float sat=max(cl.r,max(cl.g,cl.b))-min(cl.r,min(cl.g,cl.b));
   float lc=abs(lum(cl)-textureLod(uCur,vUv,4.).a);
   float hz=smoothstep(.02,.45,sat*1.6+lc*3.);
+  vec2 cq=(vUv-vec2(.5,.52))*vec2(1.,.8);float cn=1.-smoothstep(.05,.72,length(cq));   /* prior de sujeto centrado */
   float w=uWp+uWs+uWf+uWm+uWh+.0001;
-  float est=(uWp*pr+uWs*ms+uWf*sh+uWm*mt+uWh*hz)/w;
+  float est=(uWp*pr+uWs*ms+uWf*sh+uWm*mt+uWh*hz+.45*(uWp+uWf)*cn)/(w+.45*(uWp+uWf));
   float pd=texture(uPd,vUv).r;
   float al=uInit>.5?1.:uRt+(1.-uRt)*smoothstep(.18,.45,abs(est-pd));
   o=vec4(mix(pd,est,al));
@@ -4490,7 +4491,7 @@ function drawSlideTags(){
 function slideIdle(){if(ATL&&++slIdle>180){freeRT(ATL);ATL=null;slots=[];if(LC){freeRT(LC);LC=null;}}}
 
 /* ---------- FLICKER: una luz ---------- */
-const FL={x:50,y:30,size:35,int:80,spd:40,chaos:40,duty:55,floor:5,soft:20,spill:35,streak:25,col:0,mode:0,follow:false};
+const FL={x:50,y:30,size:35,int:80,spd:40,chaos:40,duty:55,floor:5,soft:20,spill:35,streak:25,col:2,mode:0,follow:false};
 const FLMODES=['Parpadeo','Neón','Vela'],FLCOLN=['Acento','Blanco','Cálido','Frío'];
 const FLCOLS=[null,[1,1,1],[1,.78,.5],[.6,.8,1]];
 let flV=1,flT=0,flP=null;
@@ -4693,7 +4694,7 @@ const GX={amt:55,size:50,vhs:60,ht:100,dot:50,col:true};
 const GL={rate:8,duty:60,split:50,mb:50,te:60,sm:25,dg:30,roll:0};
 const VH={q:0,wob:50,chr:55,ring:40,nz:45,trk:50,drp:35,sat:75,ln:50,hd:60,bl:30};
 const HT={md:0,sh:0,ang:45,con:120,gam:100,gain:20,mis:25,pap:1,ink:100,gr:30,soft:20,hue:200};
-const THR={t:50,soft:8,ch:0,con:100,blur:0,adp:0,adr:24,nt:2,na:50,ns:2,nan:12,tt:0,ta:40,ts:40,lv:2,pal:0,h1:220,h2:40,inv:false,clr:0,gr:20,mix:100};
+const THR={t:50,soft:8,ch:0,con:100,blur:0,adp:55,adr:24,nt:2,na:50,ns:2,nan:12,tt:0,ta:40,ts:40,lv:2,pal:0,h1:220,h2:40,inv:false,clr:0,gr:20,mix:100};
 function rgOb(obj,pre,list){list.forEach(d=>reg({id:pre+d[0],lab:d[1],t:'r',min:d[2],max:d[3],step:1,lk:'efectos',get:()=>obj[d[0]],set:v=>{obj[d[0]]=v;}}));}
 function rgEn(obj,pre,id,lab,opts){reg({id:pre+id,lab,t:'e',opts,lk:'efectos',get:()=>obj[id],set:v=>{obj[id]=v;}});}
 function rgBo(obj,pre,id,lab){reg({id:pre+id,lab,t:'b',lk:'efectos',get:()=>obj[id],set:v=>{obj[id]=v;}});}
