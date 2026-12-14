@@ -3675,15 +3675,16 @@ async function aiLoad(){
     try{AIE.seg=await mk('GPU');AIE.dev='GPU';}catch(e){AIE.seg=await mk('CPU');AIE.dev='CPU';}
     AIE.state='ready';toast('IA lista: el Roto ahora detecta solo.');
   }catch(e){
-    AIE.state='error';AIE.err=String(e&&e.message||e).slice(0,90);
-    toast('No pude cargar la IA ('+AIE.err+'). Uso «Fondo aprendido».');
+    AIE.state='error';AIE.err=String(e&&e.message||e).slice(0,90);AIE.tries=(AIE.tries||0)+1;
+    if(AIE.tries<=4){toast('No pude cargar la IA. Reintento en unos segundos… (uso «Fondo aprendido» mientras)');setTimeout(()=>{if(AIE.state==='error')AIE.state='idle';},4000*AIE.tries);}
+    else toast('No pude cargar la IA ('+AIE.err+'). Uso «Fondo aprendido». Revisa la conexión y recarga.');
   }
 }
 function aiReady(){return AIE.state==='ready'&&AIE.have;}
 function aiStatus(){
   if(RTP.src===1)return 'Modo fondo aprendido: sal del cuadro un momento para que aprenda el fondo.';
   if(AIE.state==='loading')return 'Descargando el modelo de IA… mientras tanto uso el fondo aprendido.';
-  if(AIE.state==='error')return 'La IA no cargó ('+AIE.err+'). Reviso la conexión y recargo la página; mientras tanto uso el fondo aprendido.';
+  if(AIE.state==='error')return 'La IA no cargó ('+AIE.err+'). '+((AIE.tries||0)<=4?'Reintento solo en unos segundos; mientras tanto uso el fondo aprendido.':'Revisa la conexión y recarga la página; mientras tanto uso el fondo aprendido.');
   if(AIE.state==='ready')return 'IA activa ('+AIE.dev+') · '+Math.round(AIE.dur)+' ms por detección · '+(AIE.dur>0?Math.round(Math.min(60,1000/Math.max(AIE.dur*1.5,16)))+' det/s':'');
   return 'La IA se descarga al activar Roto.';
 }
@@ -3889,8 +3890,9 @@ async function fcLoad(){
     if(!FCT.lm)throw lastE||new Error('sin modelo');
     FCT.st='ready';toast('Detector de caras listo.');
   }catch(e){
-    FCT.st='error';FCT.err=String(e&&e.message||e).slice(0,90);
-    toast('No pude cargar el detector de caras ('+FCT.err+'). Revisa la conexión y recarga la página.');
+    FCT.st='error';FCT.err=String(e&&e.message||e).slice(0,90);FCT.tries=(FCT.tries||0)+1;
+    if(FCT.tries<=4){toast('No pude cargar el detector de caras. Reintento en unos segundos…');setTimeout(()=>{if(FCT.st==='error')FCT.st='idle';},4000*FCT.tries);}
+    else toast('No pude cargar el detector de caras ('+FCT.err+'). Revisa la conexión y recarga la página.');
   }
 }
 const fcCenter=lm=>[(lm[1].x+lm[152].x+lm[10].x)/3,(lm[1].y+lm[152].y+lm[10].y)/3];
