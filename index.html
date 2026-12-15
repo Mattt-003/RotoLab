@@ -1475,6 +1475,87 @@ void main(){
   res+=img*uLC*wide*uLSp*uLV;
   o=vec4(res,1.);
 }`;
+/* CRISTALES: mosaico de rombos / triángulos tipo vidrio roto. Cada pieza se desplaza, rota y escala por su cuenta. */
+SRC.crys=`
+uniform sampler2D uImg,uMot;
+uniform float uCrK,uCrS,uCrC,uCrZ,uCrD,uCrR,uCrM,uCrPh,uCrE,uCrSd,uCrCa,uCrSh,uCrBp;
+vec2 crRot(vec2 p,float a){float c=cos(a),s=sin(a);return vec2(c*p.x-s*p.y,s*p.x+c*p.y);}
+vec4 crH(vec2 id,float ti,float sd){
+  vec2 k=id+vec2(ti*7.13+uCrSd*1.37,sd*3.71+uCrSd*.53);
+  return vec4(hash(k),hash(k+17.7),hash(k+41.3),hash(k+83.9));
+}
+void main(){
+  float A=uRes.x/uRes.y;
+  vec2 p=(vUv-.5)*vec2(A,1.);
+  vec3 orig=texture(uImg,vUv).rgb;
+  float cell=uCrS;
+  float dia=step(uCrK,1.5);
+  float ga=dia*.7853982;
+  vec2 q=crRot(p,-ga)/cell;
+  vec2 id=floor(q),f=fract(q)-.5;
+  float ti=0.,edge=.5-max(abs(f.x),abs(f.y));
+  vec2 off=vec2(0.);
+  if(uCrK>.5&&uCrK<1.5){
+    ti=abs(f.x)>abs(f.y)?(f.x>0.?0.:1.):(f.y>0.?2.:3.);
+    edge=min(edge,abs(abs(f.x)-abs(f.y))*.7071);
+    off=ti<.5?vec2(.3333,0.):(ti<1.5?vec2(-.3333,0.):(ti<2.5?vec2(0.,.3333):vec2(0.,-.3333)));
+  }else if(uCrK>1.5&&uCrK<2.5){
+    float fl=hash(id+7.7)>.5?-1.:1.;
+    float dg=f.x*fl-f.y;
+    ti=dg>0.?0.:1.;
+    edge=min(edge,abs(dg)*.7071);
+    off=ti<.5?vec2(fl*.1667,-.1667):vec2(-fl*.1667,.1667);
+  }
+  vec2 c=crRot((id+.5+off)*cell,ga);
+  vec2 cuv=c/vec2(A,1.)+.5;
+  float ph=uCrPh,s0=floor(ph),sm=smoothstep(.6,1.,fract(ph));
+  vec4 hA=mix(crH(id,ti,s0),crH(id,ti,s0+1.),sm);
+  vec4 hB=mix(crH(id,ti+.37,s0),crH(id,ti+.37,s0+1.),sm);
+  float zm=1.;
+  if(uCrZ>.5&&uCrZ<1.5){
+    float sp=dot(c,vec2(.8,.6)),bc=sin(uCrPh*.31+uCrSd)*.32;
+    zm=1.-smoothstep(.1,.3,abs(sp-bc));
+  }else if(uCrZ>1.5&&uCrZ<2.5){
+    zm=1.-smoothstep(.1,.46,length(c*vec2(1.,A<1.?.8:1.)));
+  }else if(uCrZ>2.5){
+    zm=clamp(smoothstep(.04,.3,textureLod(uMot,cuv,2.).r)*1.8,0.,1.);
+  }
+  float ha=mix(hash(id*1.31+vec2(ti*5.7,uCrSd)),hA.w,.45);
+  float act=step(ha,uCrC*zm);
+  if(act<.5){o=vec4(orig,1.);return;}
+  float ang=(hA.x-.5)*2.*uCrR*1.5708;
+  float zoom=1.+(hA.y-.5)*2.*uCrM*.6;
+  vec2 dv=(hB.xy-.5)*2.*uCrD*cell*1.7*(1.+uCrBp);
+  vec2 p2=c+crRot((p-c)/zoom,ang)+dv;
+  vec2 uv2=p2/vec2(A,1.)+.5;
+  vec2 ca=normalize(dv+vec2(1e-4))*uCrCa*.012;
+  vec3 col=vec3(texture(uImg,mir(uv2+ca)).r,texture(uImg,mir(uv2)).g,texture(uImg,mir(uv2-ca)).b);
+  float a2=hB.w*6.2832;
+  float shade=1.+dot(vec2(cos(a2),sin(a2)),vec2(-.6,.8))*uCrSh*.34+(hB.z-.5)*uCrSh*.4;
+  col*=shade;
+  if(uCrE>.01){
+    float line=1.-smoothstep(0.,uCrE,edge*cell*uRes.y);
+    col=mix(col,vec3(.015,.017,.022),line*.88);
+  }
+  o=vec4(clamp(col,0.,1.),1.);
+}`;
+/* LÍNEA MUSICAL: cambio de luz (cuadro actual vs. anterior) en una franja fina alrededor de la línea, un valor por nota */
+SRC.tlb=`
+uniform sampler2D uCur,uPrev;uniform float uLx,uBw,uN,uDir;
+void main(){
+  float j=floor(gl_FragCoord.x);
+  if(j>=uN){o=vec4(0.,0.,0.,1.);return;}
+  float t0=j/uN,t1=(j+1.)/uN,s=0.,m=0.;
+  for(int a=0;a<6;a++)for(int b=0;b<6;b++){
+    float u=uLx+(float(a)/5.-.5)*uBw;
+    float v=mix(t0,t1,(float(b)+.5)/6.);
+    vec2 uv=uDir<.5?vec2(u,1.-v):vec2(v,1.-u);
+    float d=abs(texture(uCur,uv).a-texture(uPrev,uv).a);
+    s+=d;m=max(m,d);
+  }
+  s/=36.;
+  o=vec4(clamp(max(s*5.,m),0.,1.),s,m,1.);
+}`;
 /* CAJAS: detector de esquinas (autovalor mínimo del tensor de estructura) + movimiento */
 SRC.feat=`
 uniform sampler2D uSm,uMot;
@@ -2439,10 +2520,10 @@ for(const k in SRC)P[k]=mkProg(SRC[k]);
 /* ---------- estado ---------- */
 const PAL=[{n:'Magenta',c:'#ff4fa3'},{n:'Cian',c:'#4fe3ff'},{n:'Ámbar',c:'#ffb02e'},{n:'Blanco',c:'#f2f4fa'}];
 const MODES=['oscuro','color','claro','cámara'];
-const EFFECTS=[['roto','Roto'],['track','Tracking'],['mosaic','Mosaico'],['slide','Slides'],['flick','Flicker'],['boxes','Cajas'],['hud','HUD'],['stut','Stutter'],['cam','Cámara vieja'],['glit','Glitch'],['vhs','VHS'],['half','Halftone'],['obj','Objeto 3D'],['par','Parallax'],['win','Ventanas'],['mosh','Datamosh'],['depth','Deep Map'],['modu','Modulation'],['thr','Threshold'],['scan','Escaneo 3D'],['face','Caras']];
+const EFFECTS=[['roto','Roto'],['track','Tracking'],['mosaic','Mosaico'],['slide','Slides'],['flick','Flicker'],['boxes','Cajas'],['hud','HUD'],['stut','Stutter'],['cam','Cámara vieja'],['glit','Glitch'],['vhs','VHS'],['half','Halftone'],['obj','Objeto 3D'],['par','Parallax'],['win','Ventanas'],['mosh','Datamosh'],['depth','Deep Map'],['modu','Modulation'],['thr','Threshold'],['scan','Escaneo 3D'],['face','Caras'],['crys','Cristales'],['trig','Línea musical']];
 const MONO='"IBM Plex Mono",ui-monospace,Menlo,monospace';
 const st={
-  on:{roto:false,track:true,mosaic:true,slide:false,flick:false,boxes:false,hud:false,stut:false,cam:false,glit:false,vhs:false,half:false,obj:false,par:false,win:false,mosh:false,depth:false,modu:false,thr:false,scan:false,face:false,fb:false,disp:false,rgb:false,sort:false},
+  on:{roto:false,track:true,mosaic:true,slide:false,flick:false,boxes:false,hud:false,stut:false,cam:false,glit:false,vhs:false,half:false,obj:false,par:false,win:false,mosh:false,depth:false,modu:false,thr:false,scan:false,face:false,crys:false,trig:false,fb:false,disp:false,rgb:false,sort:false},
   intensity:.6,block:32,sens:40,luz:.55,noise:.35,grain:3,pol:0,mode:0,color:0,
   facing:'user',source:'none',img:null,frozen:false,reinit:false,res:'auto'
 };
@@ -2514,6 +2595,7 @@ function render(s,t){
   if(on.face&&!frzSrc())fcFrame(s,t);
   const cur=cA[ci],prev=cA[1-ci],mo=mM[mj],mp=mM[1-mj];
   begin(P.small,cur,AW,AH);tex('uSrc',srcTex,0);U('uTx',tx);draw3();mip(cur);if(!frzSrc())aiFrame(s,t);
+  if(on.trig&&!frzSrc())trigFrame(cur,prev);
   begin(P.mot,mo,AW,AH);tex('uCur',cur.tex,0);tex('uPrev',prev.tex,1);tex('uM',mp.tex,2);
   U('uThr',.14-.115*EF.sens/100);U('uFirst',needInit?1:0);draw3();mip(mo);
   const bn=bgR[bj],bp=bgR[1-bj];
@@ -2546,6 +2628,7 @@ function render(s,t){
   if(pre)pass(P.pzoom,()=>{const z=PAR.z(),uF=1-PAR.m()*PAR.k,A=OW/OH,hx=uF*.5,hy=PAR.shape?hx*A/2.39:hx;U('uPM',PAR.mode);U('uFH',[hx,hy]);U('uS1',1+z*PAR.k);U('uS2',PAR.mode?1+z*PAR.k*(1+PAR.esc/100*2.2):1+PAR.esc/100*.5*PAR.k);U('uHasA',on.roto?1:0);U('uBgC',PAR.bg===0?[0,0,0]:(PAR.bg===1?[1,1,1]:EF.acc));U('uBd',PAR.border?1:0);});
   if(on.win){winTick();pass(P.win,()=>{U('uD',WN.cD);U('uS',WN.cS);U('uShd',WN.shd/100);U('uTb',WN.tb>2?WN.tb/100*34*Math.max(RH/1280,.5):0);U('uN',WN.n);U('uOl',WN.ol/100);U('uBg',WN.bg);U('uCh',WN.ch/100);U('uKey',WN.key);U('uJit',WN.jit/100);});}
   if(on.slide)a=slidePass(a,pre,CLN.on);else slideIdle();
+  if(on.crys)pass(P.crys,()=>{tex('uMot',mo.tex,2);crU();});
   if(on.flick||EF.flk>.02){
     const L=flState();
     if(L.v>.003)pass(P.flick,()=>{U('uLP',L.p);U('uLC',L.c);U('uLS',L.s);U('uLV',L.v);U('uLSp',L.sp);U('uLSt',L.st);});
@@ -2608,6 +2691,7 @@ function render(s,t){
   if(on.boxes)drawBoxes();
   if(on.slide&&SL.tags)drawSlideTags();
   if(on.hud)drawHud();
+  if(on.trig)drawTrig();
   if(on.cam&&CM.osd)drawCamOsd();
   ci=1-ci;mj=1-mj;needInit=false;st.reinit=false;
 }
@@ -2663,7 +2747,7 @@ function trackBlobs(){
   }
   dets.sort((p,q)=>q.n-p.n);
   const used=new Set(),maxD=OH*.18;
-  for(const d of dets.slice(0,5)){
+  for(const d of dets.slice(0,TKM.style===1?TKM.count:5)){
     let best=null,bd=1e9;
     for(const t of tracks){if(used.has(t))continue;const dist=Math.hypot(t.cx-d.cx,t.cy-d.cy);if(dist<bd){bd=dist;best=t;}}
     if(best&&bd<maxD){
@@ -2679,8 +2763,68 @@ function trackBlobs(){
   for(const t of tracks)if(!used.has(t))t.missed++;
   tracks=tracks.filter(t=>t.missed<=20);
 }
+/* CONSTELACIÓN: cuadrados brillantes sobre cada punto, líneas entre vecinos, estelas y chispas (estilo blob tracking) */
+const SPK=[];let spkT=0;
+function drawConstel(vis,col){
+  const c=octx,k=OH/1920,dim=TKM.dim/100;
+  const dt=Math.min(.1,Math.max(0,now-spkT));spkT=now;
+  if(dim>.01){c.save();c.fillStyle='rgba(0,0,0,'+dim.toFixed(3)+')';c.fillRect(0,0,OW,OH);c.restore();}
+  /* chispas: nacen en cada punto, se dispersan y se apagan */
+  for(const t of vis){
+    if(t.missed>0||SPK.length>260)continue;
+    for(let q=0;q<2;q++)SPK.push({x:t.x+Math.random()*t.w,y:t.y+Math.random()*t.h,vx:(Math.random()-.5)*90*k,vy:(Math.random()-.5)*90*k,l:.5+Math.random()*.6,l0:1});
+  }
+  for(let i=SPK.length-1;i>=0;i--){const q=SPK[i];q.l-=dt;if(q.l<=0){SPK.splice(i,1);continue;}q.x+=q.vx*dt;q.y+=q.vy*dt;}
+  if(!vis.length&&!SPK.length)return;
+  c.save();c.lineCap='round';c.lineJoin='round';c.globalCompositeOperation='lighter';
+  c.fillStyle=col;
+  for(const q of SPK){c.globalAlpha=Math.min(1,q.l*1.6)*.85;const r=(1+q.l*2.4)*k*1.3;c.fillRect(q.x-r,q.y-r,r*2,r*2);}
+  /* enlaces */
+  const maxD=OH*(.06+TKM.link/100*.5),n=vis.length;
+  c.strokeStyle=col;
+  const drawn=new Set();
+  const link=(a,b,al)=>{
+    c.globalAlpha=al;c.lineWidth=1.6*k+.4;c.beginPath();c.moveTo(a.cx,a.cy);c.lineTo(b.cx,b.cy);c.stroke();
+    const f=((now*.55+(a.id*.37+b.id*.21))%1),px=a.cx+(b.cx-a.cx)*f,py=a.cy+(b.cy-a.cy)*f;
+    c.globalAlpha=Math.min(1,al*1.6);c.fillStyle='#fff';const r=2.2*k+.6;c.fillRect(px-r,py-r,r*2,r*2);
+  };
+  for(let i=0;i<n;i++){
+    let nj=-1,nd=1e9;
+    for(let j=0;j<n;j++){
+      if(i===j)continue;
+      const d=Math.hypot(vis[i].cx-vis[j].cx,vis[i].cy-vis[j].cy);
+      if(d<nd){nd=d;nj=j;}
+      if(j>i&&d<maxD){drawn.add(i*64+j);link(vis[i],vis[j],Math.pow(1-d/maxD,1.1)*.85*(1-Math.max(vis[i].missed,vis[j].missed)/20));}
+    }
+    if(nj>=0&&TKM.link>0){const a=Math.min(i,nj),b=Math.max(i,nj);if(!drawn.has(a*64+b)){drawn.add(a*64+b);link(vis[a],vis[b],.3*(1-Math.max(vis[a].missed,vis[b].missed)/20));}}
+  }
+  /* estelas, cuadrados y etiquetas */
+  c.font='500 '+Math.round(20*k+6)+'px '+MONO;
+  for(const t of vis){
+    const al=1-t.missed/20,mx=OW*(.03+TKM.size/100*.4),mn=Math.round(16*k+6);
+    const bw=Math.max(Math.round(Math.min(t.w,mx)),mn),bh=Math.max(Math.round(Math.min(t.h,mx)),mn);
+    const x=Math.round(t.cx-bw/2),y=Math.round(t.cy-bh/2);
+    if(t.trail.length>1){
+      const L=t.trail.length;
+      c.strokeStyle=col;c.globalAlpha=al*.3;c.lineWidth=1.2*k+.4;c.beginPath();
+      t.trail.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.stroke();
+      c.fillStyle=col;
+      t.trail.forEach((p,i)=>{const f=(i+1)/L;c.globalAlpha=al*f*.8;const r=(.8+f*2.2)*k+.5;c.fillRect(p[0]-r,p[1]-r,r*2,r*2);});
+    }
+    c.globalAlpha=al*.13;c.fillStyle=col;c.fillRect(x,y,bw,bh);
+    c.globalAlpha=al*.22;c.strokeStyle=col;c.lineWidth=7*k+2;c.strokeRect(x,y,bw,bh);
+    c.globalAlpha=al*.95;c.strokeStyle='#fff';c.lineWidth=1.8*k+.5;c.strokeRect(x,y,bw,bh);
+    c.fillStyle='#fff';const r=3*k+1;c.fillRect(t.cx-r,t.cy-r,r*2,r*2);
+    if(TKM.lbl){
+      c.globalAlpha=al*.85;c.fillStyle='#fff';
+      c.fillText('x'+(t.cx/OW).toFixed(2)+' y'+(t.cy/OH).toFixed(2),x,y>30*k+14?y-8*k-3:y+bh+22*k+4);
+    }
+  }
+  c.restore();
+}
 function drawTracks(){
   const c=octx,col=boxCss(),vis=tracks.filter(t=>t.age>=3&&t.missed<=12);
+  if(TKM.style===1){drawConstel(vis,col);return;}
   if(!vis.length)return;
   c.save();c.strokeStyle=col;c.fillStyle=col;c.font='500 24px '+MONO;c.lineCap='square';
   if(vis.length>1){
@@ -4369,7 +4513,12 @@ function cutPass(a,d){
 
 /* ---------- SLIDES ---------- */
 const SL={n:6,size:34,every:50,life:55,follow:40,border:20,burn:35,big:25,kick:true,live:55,tags:true,inv:8,duo:12,drift:30,shd:45,zin:35,ent:1};
-const TKM={mode:0};
+const TKM={mode:0,style:0,count:7,link:45,dim:0,lbl:1,size:30};
+reg({id:'tk.style',lab:'Estilo del tracking',t:'e',opts:['Marcos','Constelación'],lk:'efectos',get:()=>TKM.style,set:v=>{TKM.style=v;}});
+[['count','Cantidad de puntos',2,16],['size','Tamaño de los cuadrados',0,100],['link','Distancia de enlace',0,100],['dim','Oscurecer el fondo',0,100]].forEach(d=>{
+  reg({id:'tk.'+d[0],lab:d[1],t:'r',min:d[2],max:d[3],step:1,lk:'efectos',rg:'amt',get:()=>TKM[d[0]],set:v=>{TKM[d[0]]=v;}});
+});
+reg({id:'tk.lbl',lab:'Etiquetas con coordenadas',t:'b',lk:'efectos',get:()=>TKM.lbl,set:v=>{TKM.lbl=v;}});
 reg({id:'tk.mode',lab:'Seguir por',t:'e',opts:['Luz','Movimiento','Luz+mov.'],lk:'efectos',get:()=>TKM.mode,set:v=>{TKM.mode=v;}});
 const AT=1024,TS=256,MAXS=12;
 let ATL=null,slots=[],slLast=0,slIdle=0,slT=0;
@@ -4759,6 +4908,154 @@ reg({id:'wn.trig',lab:'Cambia con',t:'e',opts:['Tiempo','Música','Ambos'],lk:'e
 [['sm','Suavidad del movimiento',0,100],['shd','Sombra',0,100],['tb','Barra de título',0,100],['n','Cantidad de ventanas',3,24],['size','Dispersión',0,100],['stretch','Ventanas finas',0,100],['rate','Cambios por segundo',1,14],['jit','Temblor',0,100],['ol','Marcos finos',0,100],['ch','Fleco de color',0,100]].forEach(d=>{
   reg({id:'wn.'+d[0],lab:d[1],t:'r',min:d[2],max:d[3],step:1,lk:'efectos',rg:'amt',get:()=>WN[d[0]],set:v=>{WN[d[0]]=v;WN.init=false;}});
 });
+/* ---------- CRISTALES: mosaico de piezas tipo vidrio roto ---------- */
+const CR={kind:1,size:38,cover:55,zone:1,shift:60,rot:35,zoom:30,speed:35,edge:45,chroma:25,shade:40,seed:0,ph:0,t:0};
+reg({id:'cr.kind',lab:'Forma de las piezas',t:'e',opts:['Rombos','Triángulos (rombo en 4)','Triángulos (cuadrado en 2)','Cuadrados'],lk:'efectos',get:()=>CR.kind,set:v=>{CR.kind=v;}});
+reg({id:'cr.zone',lab:'Dónde actúa',t:'e',opts:['Toda la imagen','Banda que se mueve','Centro','Solo el movimiento'],lk:'efectos',get:()=>CR.zone,set:v=>{CR.zone=v;}});
+[['size','Tamaño de las piezas',0,100],['cover','Cuántas piezas se rompen',0,100],['shift','Desplazamiento',0,100],['rot','Giro de cada pieza',0,100],['zoom','Zoom de cada pieza',0,100],['speed','Velocidad del cambio',0,100],['edge','Grosor del borde',0,100],['chroma','Fleco de color',0,100],['shade','Brillo de cada faceta',0,100]].forEach(d=>{
+  reg({id:'cr.'+d[0],lab:d[1],t:'r',min:d[2],max:d[3],step:1,lk:'efectos',rg:'amt',get:()=>CR[d[0]],set:v=>{CR[d[0]]=v;}});
+});
+function crU(){
+  const dt=Math.min(.1,Math.max(0,now-CR.t));CR.t=now;
+  const bass=(AUD.on&&AU.live)?AU.bass:0;
+  CR.ph+=dt*(.25+CR.speed/100*3.2)*(1+bass*1.5);if(CR.ph>2000)CR.ph-=2000;
+  U('uCrK',CR.kind);U('uCrS',.03+CR.size/100*.2);U('uCrC',CR.cover/100);U('uCrZ',CR.zone);U('uCrD',CR.shift/100);U('uCrR',CR.rot/100);U('uCrM',CR.zoom/100);
+  U('uCrPh',CR.ph);U('uCrE',CR.edge/100*3.2*Math.max(RH/1280,.5));U('uCrSd',CR.seed);U('uCrCa',CR.chroma/100);U('uCrSh',CR.shade/100);U('uCrBp',bass*.8);
+}
+/* ---------- LÍNEA MUSICAL: lo que cruza la línea toca notas de sintetizador ---------- */
+const TL={dir:0,x:50,n:8,sens:55,cool:140,snd:1,scale:0,root:9,oct:1,vol:70,echo:35,width:35,col:0,lbl:1,
+  st:[],ev:[],warm:0,hits:0,voices:0,buf:new Uint8Array(64),rt:null,out:null,bus:null,tapHook:0};
+const TLSC=[[0,3,5,7,10],[0,2,4,7,9],[0,2,4,5,7,9,11],[0,2,3,5,7,8,10],[0,2,3,5,7,9,10],[0,2,4,6,8,10]];
+const TLNN=['Do','Do♯','Re','Re♯','Mi','Fa','Fa♯','Sol','Sol♯','La','La♯','Si'];
+reg({id:'tl.dir',lab:'Dirección de la línea',t:'e',opts:['Vertical','Horizontal'],lk:'efectos',get:()=>TL.dir,set:v=>{TL.dir=v;TL.st=[];}});
+reg({id:'tl.snd',lab:'Sonido',t:'e',opts:['Suave','Marimba','Campana FM','Pad','Pluck'],lk:'efectos',get:()=>TL.snd,set:v=>{TL.snd=v;}});
+reg({id:'tl.scale',lab:'Escala',t:'e',opts:['Pentatónica menor','Pentatónica mayor','Mayor','Menor','Dórica','Tonos enteros'],lk:'efectos',get:()=>TL.scale,set:v=>{TL.scale=v;}});
+reg({id:'tl.root',lab:'Nota base',t:'e',opts:TLNN,lk:'efectos',get:()=>TL.root,set:v=>{TL.root=v;}});
+reg({id:'tl.oct',lab:'Registro',t:'e',opts:['Grave','Medio','Agudo'],lk:'efectos',get:()=>TL.oct,set:v=>{TL.oct=v;}});
+reg({id:'tl.col',lab:'Color de la línea',t:'e',opts:PAL.map(p=>p.n),lk:'efectos',get:()=>TL.col,set:v=>{TL.col=v;}});
+[['x','Posición de la línea',5,95],['n','Cantidad de notas',3,12],['sens','Sensibilidad',0,100],['cool','Pausa mínima entre notas (ms)',40,600],['width','Ancho de lectura',0,100],['vol','Volumen',0,100],['echo','Eco',0,100]].forEach(d=>{
+  reg({id:'tl.'+d[0],lab:d[1],t:'r',min:d[2],max:d[3],step:1,lk:'efectos',rg:'amt',get:()=>TL[d[0]],set:v=>{TL[d[0]]=v;if(d[0]==='n')TL.st=[];if(d[0]==='vol'&&TL.out)TL.out.gain.value=v/100*1.4;if(d[0]==='echo'&&TL.send)TL.send.gain.value=v/100*.8;}});
+});
+reg({id:'tl.lbl',lab:'Mostrar notas',t:'b',lk:'efectos',get:()=>TL.lbl,set:v=>{TL.lbl=v;}});
+/* el audio de iOS solo arranca con un toque: se prepara al encender el efecto (que es un toque) */
+function tlArm(){
+  if(!auInit()){toast('Este navegador no soporta Web Audio.');return false;}
+  const c=AU.ctx;
+  try{c.resume();}catch(e){}
+  try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}   // que suene aunque el iPhone esté en silencio
+  if(!TL.out){
+    TL.out=c.createGain();TL.out.gain.value=TL.vol/100*1.4;
+    const lim=c.createDynamicsCompressor();lim.threshold.value=-12;lim.knee.value=8;lim.ratio.value=10;lim.attack.value=.003;lim.release.value=.15;
+    TL.out.connect(lim);lim.connect(c.destination);lim.connect(AU.dest);
+    TL.bus=c.createGain();TL.bus.connect(TL.out);
+    TL.send=c.createGain();TL.send.gain.value=TL.echo/100*.8;
+    const dly=c.createDelay(1),fb=c.createGain(),lp=c.createBiquadFilter();
+    dly.delayTime.value=.27;fb.gain.value=.4;lp.type='lowpass';lp.frequency.value=2600;
+    TL.bus.connect(TL.send);TL.send.connect(dly);dly.connect(lp);lp.connect(fb);fb.connect(dly);lp.connect(TL.out);
+  }
+  return true;
+}
+function tlVoice(f,vel){
+  const c=AU.ctx,t0=c.currentTime+.004,g=c.createGain(),osc=[];
+  g.connect(TL.bus);
+  const O=(type,fr)=>{const o=c.createOscillator();o.type=type;o.frequency.value=fr;osc.push(o);return o;};
+  let end;
+  if(TL.snd===0){                                   /* Suave: triángulo + sub, filtro que se cierra */
+    const a=O('triangle',f),b=O('sine',f/2),lp=c.createBiquadFilter();lp.type='lowpass';
+    lp.frequency.setValueAtTime(Math.min(9000,f*7),t0);lp.frequency.exponentialRampToValueAtTime(Math.max(500,f*1.4),t0+.45);
+    g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(.42*vel,t0+.014);g.gain.exponentialRampToValueAtTime(.0008,t0+.85);
+    a.connect(lp);b.connect(lp);lp.connect(g);end=t0+.9;
+  }else if(TL.snd===1){                             /* Marimba: fundamental + armónico 4 que muere rápido */
+    const a=O('sine',f),b=O('sine',f*4),gb=c.createGain();
+    gb.gain.setValueAtTime(.35,t0);gb.gain.exponentialRampToValueAtTime(.001,t0+.14);
+    g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(.55*vel,t0+.003);g.gain.exponentialRampToValueAtTime(.0008,t0+.7);
+    a.connect(g);b.connect(gb);gb.connect(g);end=t0+.75;
+  }else if(TL.snd===2){                             /* Campana FM */
+    const a=O('sine',f),m=O('sine',f*3.5),mg=c.createGain();
+    mg.gain.setValueAtTime(f*1.8*vel,t0);mg.gain.exponentialRampToValueAtTime(.5,t0+1.1);
+    m.connect(mg);mg.connect(a.frequency);
+    g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(.4*vel,t0+.004);g.gain.exponentialRampToValueAtTime(.0008,t0+1.5);
+    a.connect(g);end=t0+1.55;
+  }else if(TL.snd===3){                             /* Pad: dos sierras desafinadas, ataque lento */
+    const a=O('sawtooth',f*1.004),b=O('sawtooth',f/1.004),lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=Math.min(2600,f*3.2);lp.Q.value=.7;
+    g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(.26*vel,t0+.14);g.gain.setTargetAtTime(0,t0+.3,.35);
+    a.connect(lp);b.connect(lp);lp.connect(g);end=t0+1.9;
+  }else{                                            /* Pluck: sierra con filtro que cae */
+    const a=O('sawtooth',f),lp=c.createBiquadFilter();lp.type='lowpass';lp.Q.value=4;
+    lp.frequency.setValueAtTime(Math.min(9000,1200+4200*vel),t0);lp.frequency.exponentialRampToValueAtTime(300,t0+.26);
+    g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(.4*vel,t0+.002);g.gain.exponentialRampToValueAtTime(.0008,t0+.5);
+    a.connect(lp);lp.connect(g);end=t0+.55;
+  }
+  TL.voices++;
+  osc[0].onended=()=>{TL.voices--;try{g.disconnect();}catch(e){}};
+  osc.forEach(o=>{o.start(t0);o.stop(end);});
+}
+function tlFire(j,vel){
+  const N=TL.n,idx=TL.dir===0?N-1-j:j,sc=TLSC[TL.scale],L=sc.length;
+  const midi=[36,48,60][TL.oct]+TL.root+sc[idx%L]+12*Math.floor(idx/L);
+  const f=440*Math.pow(2,(midi-69)/12);
+  TL.hits++;TL.ev.push({j,t:performance.now(),lab:TLNN[midi%12]+(Math.floor(midi/12)-1),v:vel});if(TL.ev.length>24)TL.ev.shift();
+  if(TL.out&&AU.ctx&&AU.ctx.state==='running'&&TL.voices<28)tlVoice(f,vel);
+}
+function trigFrame(cur,prev){
+  if(!TL.rt)TL.rt=mkRT(16,1,F8);
+  if(AU.ctx&&AU.ctx.state!=='running'&&!TL.tapHook){
+    TL.tapHook=1;
+    document.addEventListener('pointerdown',()=>{try{AU.ctx.resume();}catch(e){}TL.tapHook=0;},{once:true,capture:true});
+    toast('Toca la pantalla una vez para activar el sonido.');
+  }
+  begin(P.tlb,TL.rt,16,1);tex('uCur',cur.tex,0);tex('uPrev',prev.tex,1);
+  U('uLx',TL.x/100);U('uBw',.004+TL.width/100*.05);U('uN',TL.n);U('uDir',TL.dir);draw3();
+  if(!asyncRead('tl',TL.rt.fb,16,1,TL.buf))return;
+  if(TL.warm>0){TL.warm--;return;}
+  const tn=performance.now(),thr=.3-TL.sens/100*.26,n=TL.n,V=[];
+  for(let j=0;j<n;j++)V[j]=TL.buf[j*4]/255;
+  for(let j=0;j<n;j++){
+    const v=V[j],s=TL.st[j]||(TL.st[j]={arm:true,t:0});
+    /* solo suena el pico de cada grupo: el borde de un objeto no debe encender las notas vecinas */
+    const peak=(j===0||v>=V[j-1])&&(j===n-1||v>V[j+1]);
+    if(v>thr&&peak&&s.arm&&tn-s.t>TL.cool){s.arm=false;s.t=tn;tlFire(j,Math.min(1,.4+(v-thr)*1.4));}
+    else if(v<thr*.55||tn-s.t>TL.cool*4)s.arm=true;
+  }
+}
+function drawTrig(){
+  const c=octx,k=OH/1920,vert=TL.dir===0,col=PAL[TL.col].c,N=TL.n,tn=performance.now();
+  const Ln=TL.x/100*(vert?OW:OH),len=vert?OH:OW,seg=len/N;
+  const P2=(a,b)=>vert?[b,a]:[a,b];   // a: a lo largo de la línea, b: a lo ancho
+  c.save();c.lineCap='round';
+  c.globalCompositeOperation='lighter';c.strokeStyle=col;
+  [[18*k+5,.10],[8*k+3,.22]].forEach(w=>{c.globalAlpha=w[1];c.lineWidth=w[0];c.beginPath();c.moveTo(...(vert?[Ln,0]:[0,Ln]));c.lineTo(...(vert?[Ln,len]:[len,Ln]));c.stroke();});
+  c.globalCompositeOperation='source-over';c.globalAlpha=.95;c.lineWidth=3*k+1.2;c.beginPath();c.moveTo(...(vert?[Ln,0]:[0,Ln]));c.lineTo(...(vert?[Ln,len]:[len,Ln]));c.stroke();
+  /* marcas de cada nota */
+  c.globalAlpha=.7;c.lineWidth=1.6*k+.6;c.beginPath();
+  for(let i=0;i<=N;i++){const a=i*seg,t=(i===0||i===N)?0:14*k+4;const p0=P2(a,Ln-t),p1=P2(a,Ln+t);c.moveTo(p0[0],p0[1]);c.lineTo(p1[0],p1[1]);}
+  c.stroke();
+  /* nombres de las notas */
+  if(TL.lbl){
+    const sc=TLSC[TL.scale],L=sc.length;c.font='500 '+Math.round(17*k+6)+'px '+MONO;c.fillStyle='#fff';c.globalAlpha=.55;
+    c.textAlign=vert?'left':'center';c.textBaseline='middle';
+    for(let j=0;j<N;j++){
+      const idx=vert?N-1-j:j,midi=[36,48,60][TL.oct]+TL.root+sc[idx%L]+12*Math.floor(idx/L);
+      const lb=TLNN[midi%12]+(Math.floor(midi/12)-1),p=P2((j+.5)*seg,Ln+(vert?(14*k+8):-(20*k+10)));
+      c.fillText(lb,p[0],p[1]);
+    }
+  }
+  /* golpes: segmento encendido + onda + nombre */
+  for(let i=TL.ev.length-1;i>=0;i--){
+    const e=TL.ev[i],age=(tn-e.t)/1000;
+    if(age>.8){TL.ev.splice(i,1);continue;}
+    const f=1-age/.8,a0=e.j*seg,a1=a0+seg,pc=P2((a0+a1)/2,Ln);
+    c.globalCompositeOperation='lighter';
+    c.globalAlpha=Math.max(0,1-age/.35)*.9;c.strokeStyle='#fff';c.lineWidth=7*k+2;
+    const q0=P2(a0+6*k,Ln),q1=P2(a1-6*k,Ln);c.beginPath();c.moveTo(q0[0],q0[1]);c.lineTo(q1[0],q1[1]);c.stroke();
+    c.globalAlpha=f*.8;c.strokeStyle=col;c.lineWidth=2.4*k+1;c.beginPath();c.arc(pc[0],pc[1],(14+age*170)*k,0,6.2832);c.stroke();
+    c.globalCompositeOperation='source-over';
+    c.globalAlpha=f;c.fillStyle='#fff';c.font='600 '+Math.round(24*k+8)+'px '+MONO;c.textAlign='left';c.textBaseline='middle';
+    const tp=P2((a0+a1)/2-(vert?0:20*k),Ln+(vert?(30*k+14)+age*40*k:-(38*k+16)-age*40*k));
+    c.fillText(e.lab,tp[0],tp[1]);
+  }
+  c.restore();
+}
 function winRand(i){
   const r=Math.random,A=OW/OH,boost=1+(AUD.on&&AU.live?AU.bass*.5:0);
   const sp=(.14+WN.size/100*.42)*boost;
@@ -4865,6 +5162,12 @@ function buildEffectSettings(box){
     c4.append(sb,sc);mkChip(c4,RI['sk.flat']);b.append(c4);
     sl(b,['sk.op','sk.shadow','sk.auto']);
   }));
+  box.append(fxDetails('TRACKING · AJUSTES',b=>{
+    sel(b,['tk.mode','tk.style']);
+    sl(b,['tk.count','tk.size','tk.link','tk.dim']);
+    const c=H_('div','chips wrap');mkChip(c,RI['tk.lbl']);b.append(c);
+    b.append(H_('p','hint','Seguir por = qué detecta (luz, movimiento o ambos). Estilo «Constelación»: cuadrados brillantes sobre cada punto, líneas que unen los más cercanos, estelas y chispas; sube «Cantidad de puntos» y baja «Luz» para detectar más, y «Oscurecer el fondo» deja la imagen casi negra para que resalten. El color sale de «Color marcas».'));
+  }));
   box.append(fxDetails('SLIDES · AJUSTES',b=>{
     sel(b,['tk.mode']);
     sel(b,['sl.ent']);
@@ -4940,6 +5243,26 @@ function buildEffectSettings(box){
     const bi=H_('button','chip','Nuevo I-frame');bi.type='button';bi.addEventListener('click',()=>{DM.want=1;toast('I-frame: la imagen se reinicia y vuelve a empezar el arrastre.');});c.append(bi);
     b.append(c);
     b.append(H_('p','hint','Imita lo que hace un códec de video (como H.264): el primer cuadro queda guardado como I-frame y de ahí en adelante NO se vuelve a leer la imagen nueva; solo se mueven los bloques del cuadro viejo según los vectores de movimiento que se miden entre cuadros reales (búsqueda de bloques de 16 px). Por eso el sujeto "derrite" y arrastra los colores del cuadro anterior. Residual deja filtrar un poco de imagen nueva; el I-frame (cada N segundos, con el kick o con el botón) reinicia todo. Mueve la cámara o el sujeto para ver el efecto.'));
+  }));
+  box.append(fxDetails('LÍNEA MUSICAL · AJUSTES',b=>{
+    sel(b,['tl.dir','tl.snd','tl.scale','tl.root','tl.oct','tl.col']);
+    sl(b,['tl.x','tl.n','tl.sens','tl.cool','tl.width','tl.vol','tl.echo']);
+    const c=H_('div','chips wrap');mkChip(c,RI['tl.lbl']);
+    const bt=H_('button','chip','▶ Probar sonido');bt.type='button';
+    bt.addEventListener('click',()=>{
+      if(!tlArm())return;
+      const go=()=>{for(let j=0;j<TL.n;j++)setTimeout(()=>tlFire(TL.dir===0?TL.n-1-j:j,.8),j*150);};
+      AU.ctx.resume().then(go).catch(go);
+    });
+    c.append(bt);b.append(c);
+    b.append(H_('p','hint','Pone una línea sobre la imagen y la divide en notas (arriba = agudo en vertical, derecha = agudo en horizontal). Cuando algo se mueve al pasar por la línea, suena esa nota de un sintetizador, que también queda grabado en el video. Necesita video o cámara (en una foto no hay movimiento). Si no oyes nada, toca «Probar sonido» y revisa que el iPhone no esté en silencio ni con el volumen bajo. Más sensibilidad = más notas; sube la pausa mínima para que suene más limpio.'));
+  }));
+  box.append(fxDetails('CRISTALES · AJUSTES',b=>{
+    sel(b,['cr.kind','cr.zone']);
+    sl(b,['cr.size','cr.cover','cr.shift','cr.rot','cr.zoom','cr.speed','cr.edge','cr.chroma','cr.shade']);
+    const c=H_('div','chips wrap');
+    const bs=H_('button','chip','Romper de nuevo');bs.type='button';bs.addEventListener('click',()=>{CR.seed=Math.random()*100;CR.ph+=1;});c.append(bs);b.append(c);
+    b.append(H_('p','hint','Parte la imagen en piezas de vidrio (rombos o triángulos) y desplaza, gira y agranda cada una por su cuenta, con un borde fino. «Dónde actúa» limita el efecto: una banda diagonal que viaja, el centro, o solo donde hay movimiento (con video o cámara). Con música, las piezas saltan con los graves.'));
   }));
   box.append(fxDetails('VENTANAS · AJUSTES',b=>{
     sel(b,['wn.key','wn.bg','wn.trig']);
@@ -5623,6 +5946,7 @@ function placeThumb(){}
 /* ---- registro de los controles base ---- */
 EFFECTS.forEach(e=>reg({id:'on.'+e[0],lab:e[1],t:'b',lk:'efectos',get:()=>st.on[e[0]],set:v=>{st.on[e[0]]=v;}}));
 RI['on.mosh'].after=v=>{if(v)applyRealMosh();};
+{const o=RI['on.trig'],s0=o.set;o.set=v=>{s0(v);if(v){TL.warm=5;TL.st=[];TL.ev=[];tlArm();if(st.source==='image')toast('La línea musical reacciona al movimiento: úsala con video o cámara.');}};}
 
 [['int','Fuerza de los efectos',0,100,'amt',()=>Math.round(st.intensity*100),v=>{st.intensity=v/100;}],
  ['blk','Tamaño de mosaico / píxel',8,120,'size',()=>st.block,v=>{st.block=v;}],
@@ -5813,11 +6137,13 @@ const RKCATS=[['todos','Todos'],['activos','Activos'],['entrada','Entrada'],['su
 const RKMODS=[
  {id:'media',cat:'entrada',name:'Medios',desc:'Varios videos, fotos y demos para saltar entre ellos',ons:[],titles:['MEDIOS · VARIOS CONTENIDOS']},
  {id:'roto',cat:'sujeto',name:'Roto',desc:'Rotoscopia con IA: aislar, silueta, collage, fantasma',ons:['roto'],titles:['ROTO · AJUSTES']},
- {id:'track',cat:'sujeto',name:'Tracking',desc:'Detecta y sigue lo que se mueve',ons:['track'],titles:[]},
+ {id:'track',cat:'sujeto',name:'Tracking',desc:'Detecta y sigue lo que se mueve: marcos o constelación',ons:['track'],titles:['TRACKING · AJUSTES']},
  {id:'boxes',cat:'sujeto',name:'Cajas',desc:'Cajas de seguimiento sobre el movimiento',ons:['boxes'],titles:['CAJAS · AJUSTES']},
  {id:'hud',cat:'sujeto',name:'HUD',desc:'Datos y retícula sobre el sujeto',ons:['hud'],titles:['HUD · AJUSTES']},
  {id:'mosaic',cat:'estructura',name:'Mosaico',desc:'Bloques que reaccionan a luz y movimiento',ons:['mosaic'],titles:['MOSAICO · AJUSTES']},
  {id:'slide',cat:'estructura',name:'Slides',desc:'Copias de la imagen que se deslizan',ons:['slide'],titles:['SLIDES · AJUSTES']},
+ {id:'crys',cat:'estructura',name:'Cristales',desc:'Piezas de vidrio roto (rombos y triángulos) que se desplazan y giran',ons:['crys'],titles:['CRISTALES · AJUSTES']},
+ {id:'trig',cat:'movimiento',name:'Línea musical',desc:'Lo que cruza la línea toca notas de sintetizador (video o cámara)',ons:['trig'],titles:['LÍNEA MUSICAL · AJUSTES']},
  {id:'win',cat:'estructura',name:'Ventanas',desc:'Recortes rectangulares a otra escala',ons:['win'],titles:['VENTANAS · AJUSTES']},
  {id:'par',cat:'estructura',name:'Parallax',desc:'Capas con profundidad falsa',ons:['par'],titles:['PARALLAX · AJUSTES']},
  {id:'obj',cat:'estructura',name:'Objeto 3D',desc:'Figura 3D que sigue la imagen',ons:['obj'],titles:['OBJETO 3D · AJUSTES']},
@@ -6136,6 +6462,9 @@ const FACT=[
  {name:'★ Halftone',p:{'on.mosaic':0,'on.track':0,'on.half':1,'gx.ht':100,'gx.dot':45,'a.geo':0,'int':50},mx:[]},
  {name:'★ Silueta fantasma',p:{'on.mosaic':0,'on.track':0,'on.roto':1,'ro.mode':5,'ro.line':0,'ro.soft':55,'ro.ghost':72,'ro.mem':0,'a.geo':0,'int':50},mx:[]},
  {name:'★ Cámara vieja',p:{'on.mosaic':0,'on.track':0,'on.cam':1,'cm.warm':65,'cm.soft':40,'cm.bleed':35,'cm.lift':35,'cm.vig':50,'cm.scan':25,'cm.osd':1,'cm.date':1,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Constelación',p:{'on.mosaic':0,'on.track':1,'tk.style':1,'tk.mode':2,'tk.count':10,'tk.size':18,'tk.link':55,'tk.dim':75,'tk.lbl':1,'bx.col':2,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Cristales',p:{'on.mosaic':0,'on.track':0,'on.crys':1,'cr.kind':1,'cr.zone':1,'cr.cover':55,'cr.size':38,'cr.shift':60,'cr.speed':35,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Línea musical',p:{'on.mosaic':0,'on.track':0,'on.trig':1,'tl.dir':0,'tl.x':50,'tl.n':8,'tl.snd':1,'tl.scale':0,'tl.root':9,'tl.oct':1,'tl.sens':55,'tl.col':0,'tl.lbl':1,'a.geo':0,'int':50},mx:[]},
  {name:'★ Tracking HUD',p:{'on.mosaic':0,'on.track':1,'on.boxes':1,'on.hud':1,'bx.dens':60,'bx.lines':40,'bx.text':1,'bx.col':0,'tk.mode':2,'a.geo':0,'int':50},mx:[]},
  {name:'★ Collage AE',p:{'on.mosaic':0,'on.track':0,'on.roto':1,'ro.mode':4,'ro.line':0,'co.n':3,'co.step':3,'co.spread':45,'co.tint':50,'co.edge':55,'co.shadow':45,'co.jit':35,'on.stut':1,'su.target':1,'su.hold':3,'su.delay':6,'su.prob':70,'su.shift':40,'a.geo':0,'int':50},mx:[]},
  {name:'★ Stutter cámara',p:{'on.mosaic':0,'on.track':0,'on.stut':1,'su.mode':0,'su.hold':2,'su.delay':5,'su.prob':100,'a.geo':0,'int':40},mx:[]},
@@ -6251,7 +6580,7 @@ function randomize(modeIdx,seed,amount){
   const free=o=>!lk[o.lk];
   /* 1) qué efectos y motores quedan encendidos */
   const all=EFFECTS.map(e=>e[0]).concat(['fb','disp','rgb','sort']);
-  const cand=all.filter(k=>free(RI['on.'+k]));
+  const cand=all.filter(k=>k!=='trig'&&free(RI['on.'+k]));
   const nPick=Math.round(Pf.n[0]+rng()*(Pf.n[1]-Pf.n[0])),chosen=new Set(),pool=cand.slice();
   for(let i=0;i<nPick&&pool.length;i++){
     let tot=0;pool.forEach(k=>{tot+=Pf.fx[k]||.2;});
@@ -7856,7 +8185,7 @@ void main(){
   window.openStudioCam=open;
 })();
 
-window.__rx={st,EFFECTS,setP,RI,FX};
+window.__rx={st,EFFECTS,setP,RI,FX,TL,CR,TKM,AU,tlFire};
 /* el visor de exportación va a nivel de body para quedar por encima de todo (tira de capas, estudio, ajustes) */
 (function viewerTop(){['viewer','toast'].forEach(i=>{const v=document.getElementById(i);if(v&&v.parentElement!==document.body)document.body.append(v);});})();
 /* ícono para «Añadir a pantalla de inicio» (iOS pide PNG) */
