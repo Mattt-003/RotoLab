@@ -2148,6 +2148,111 @@ void main(){
   if(bandOn>.5&&uDg>.3)c=floor(c*6.)/5.;
   o=vec4(c,1.);
 }`;
+/* ===== GLITCH ESPECTRAL: daño de códec en el dominio de la frecuencia (DCT 8×8 + cuantización tipo JPEG) ===== */
+SRC.gdown=`
+uniform sampler2D uImg;uniform float uS;
+void main(){
+  vec2 st=1./uRes;vec2 o0=floor(gl_FragCoord.xy)*st;
+  int n=int(clamp(ceil(uS),1.,4.));
+  vec3 a=vec3(0.);
+  for(int j=0;j<4;j++){if(j>=n)break;for(int i=0;i<4;i++){if(i>=n)break;
+    a+=texture(uImg,o0+(vec2(float(i),float(j))+.5)/float(n)*st).rgb;}}
+  a/=float(n*n);
+  o=vec4(dot(a,vec3(.299,.587,.114))-.5,dot(a,vec3(-.168736,-.331264,.5)),dot(a,vec3(.5,-.418688,-.081312)),1.);
+}`;
+SRC.gdct=`
+uniform sampler2D uC;uniform vec2 uDir;uniform float uInv;
+float cc(int k){return k==0?.35355339:.5;}
+void main(){
+  ivec2 p=ivec2(gl_FragCoord.xy);ivec2 d=ivec2(uDir);
+  int j=(p.x*d.x+p.y*d.y)&7;
+  vec3 s=vec3(0.);
+  for(int m=0;m<8;m++){
+    float w=uInv>.5?cc(m)*cos(float((2*j+1)*m)*.19634954):cc(j)*cos(float((2*m+1)*j)*.19634954);
+    s+=w*texelFetch(uC,p+d*(m-j),0).rgb;
+  }
+  o=vec4(s,1.);
+}`;
+SRC.gcorr=`
+uniform sampler2D uC;
+uniform vec2 uNb;
+uniform vec4 uR0,uR1,uR2;
+uniform vec3 uDm,uEq;
+uniform float uQs,uQon,uAmp,uSeed,uDc,uCd,uCov,uSw,uKl;
+const float QL[64]=float[64](16.,11.,10.,16.,24.,40.,51.,61.,12.,12.,14.,19.,26.,58.,60.,55.,14.,13.,16.,24.,40.,57.,69.,56.,14.,17.,22.,29.,51.,87.,80.,62.,18.,22.,37.,56.,68.,109.,103.,77.,24.,35.,55.,64.,81.,104.,113.,92.,49.,64.,78.,87.,103.,121.,120.,101.,72.,92.,95.,98.,112.,100.,103.,99.);
+const float QC[64]=float[64](17.,18.,24.,47.,99.,99.,99.,99.,18.,21.,26.,66.,99.,99.,99.,99.,24.,26.,56.,99.,99.,99.,99.,99.,47.,66.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.,99.);
+uint pcg(uint v){uint s=v*747796405u+2891336453u;uint w=((s>>((s>>28u)+4u))^s)*277803737u;return (w>>22u)^w;}
+float rn(uint a,uint b,uint c){return float(pcg(a+pcg(b+pcg(c))))*(1./4294967296.);}
+void runK(vec4 R,float i,float N,inout float inR,inout float str,inout vec3 dc){
+  if(R.y<.5)return;
+  float d=i-R.x;if(d<0.)d+=N;
+  if(d>=R.y)return;
+  inR=1.;str=max(str,R.w);
+  uint sd=uint(R.z);
+  vec3 a=vec3(rn(sd,1u,7u),rn(sd,2u,7u),rn(sd,3u,7u))*2.-1.;
+  vec3 b=vec3(rn(sd,4u,7u),rn(sd,5u,7u),rn(sd,6u,7u))*2.-1.;
+  float sp=.2+.55*rn(sd,8u,7u);
+  dc+=a+(d>R.y*sp?b:vec3(0.));
+}
+void main(){
+  ivec2 p=ivec2(gl_FragCoord.xy);
+  ivec2 bk=p>>3;ivec2 cf=p&7;
+  int nbx=int(uNb.x),nby=int(uNb.y);
+  int bIdx=(nby-1-bk.y)*nbx+bk.x;
+  float i=float(bIdx);float N=uNb.x*uNb.y;
+  uint bi=uint(bIdx);uint sd=uint(uSeed);
+  int k=cf.y*8+cf.x;float r=float(cf.x+cf.y);
+  float wL=1.-smoothstep(2.,4.,r),wH=smoothstep(7.,9.,r),wM=1.-wL-wH;
+  float eqg=wL*uEq.x+wM*uEq.y+wH*uEq.z;
+  vec3 c=texelFetch(uC,p,0).rgb*255.;
+  if(r>.5)c*=eqg;
+  vec3 qv=max(floor(vec3(QL[k],QC[k],QC[k])*uQs+.5),1.);
+  vec3 L=c/qv;if(uQon>.5)L=floor(L+.5);
+  vec3 dc=vec3(0.);
+  if(uAmp>.001){
+    float inR=0.,str=0.;
+    runK(uR0,i,N,inR,str,dc);runK(uR1,i,N,inR,str,dc);runK(uR2,i,N,inR,str,dc);
+    float scat=step(rn(bi,11u,sd),uCov*.03);
+    float e=clamp(inR*str+scat*.65,0.,1.);
+    if(e>0.){
+      e*=.3+.7*rn(bi,12u,sd);
+      float bd=wL*uDm.x+wM*uDm.y+wH*uDm.z;
+      float dm=e*bd;float eA=e*uAmp;
+      uint kk=bi*64u+uint(k);
+      float cs=uCd*(1.-.85*smoothstep(1.,6.,r));
+      vec3 ch=vec3(1.,cs,cs);
+      float cut=15.-uKl*eA*(.6+.4*rn(bi,13u,sd))*15.;
+      vec3 nz=vec3(rn(kk,21u,sd)+rn(kk,22u,sd),rn(kk,23u,sd)+rn(kk,24u,sd),rn(kk,25u,sd)+rn(kk,26u,sd))-1.;
+      L+=nz*dm*(20.+260.*pow(.78,r))/qv*ch;
+      L*=1.+(vec3(rn(kk,31u,sd),rn(kk,32u,sd),rn(kk,33u,sd))-.5)*dm*3.*ch;
+      if(r>.5&&rn(kk,41u,sd)<dm*.35)L=-L;
+      if(r>.5&&rn(bi,14u,sd)<uSw*(.2+.8*eA)){
+        ivec2 off=ivec2(int((rn(bi,15u,sd)*2.-1.)*uNb.x*.35),int((rn(bi,16u,sd)*2.-1.)*uNb.y*.35));
+        ivec2 b2=ivec2((bk.x+off.x+nbx*4)%nbx,(bk.y+off.y+nby*4)%nby);
+        vec3 L2=texelFetch(uC,b2*8+cf,0).rgb*255.*eqg;
+        L2/=qv;if(uQon>.5)L2=floor(L2+.5);
+        L=mix(L,L2,clamp(bd*2.,0.,1.));
+      }
+      if(r>cut)L=vec3(0.);
+      if(uCd>.01){
+        float t=rn(bi,17u,sd);
+        if(t<uCd*eA*.5)L.yz=L.zy;else if(t<uCd*eA*.8)L.yz=-L.yz;
+      }
+    }
+  }
+  vec3 cj=L*qv;
+  if(cf.x+cf.y==0)cj+=dc*vec3(.5,1.,1.)*uDc*500.;
+  o=vec4(cj/255.,1.);
+}`;
+SRC.glcomp=`
+uniform sampler2D uImg,uDec,uCl;uniform vec2 uW;uniform float uKp;
+vec3 y2r(vec3 q){float Y=q.x+.5;return vec3(Y+1.402*q.z,Y-.344136*q.y-.714136*q.z,Y+1.772*q.y);}
+void main(){
+  vec3 org=texture(uImg,vUv).rgb;
+  ivec2 w=ivec2(clamp(floor(vUv*uW),vec2(0.),uW-1.));
+  vec3 g=y2r(texelFetch(uDec,w,0).rgb),cl=y2r(texelFetch(uCl,w,0).rgb);
+  o=vec4(clamp(mix(g,org+(g-cl),uKp),0.,1.),1.);
+}`;
 SRC.vhsx=`
 uniform sampler2D uImg;
 uniform float uAmt,uWob,uChr,uRing,uNz,uTrk,uDrp,uSat,uLn,uHd,uBl,uLw;
@@ -2583,7 +2688,7 @@ let ci=0,mj=0,bj=0,needInit=true,frameN=0;
 
 /* ---------- cuadro ---------- */
 function render(s,t){
-  now=t/1000;frameN++;audioTick(now);
+  now=t/1000-FRZ.lag;frameN++;audioTick(now);
   medTick();
   fmtFollow(s);
   if(!frzSrc())upload(s.el);
@@ -2660,7 +2765,7 @@ function render(s,t){
   const lkp=(src,pg,fn)=>{const k=(src===T[0].tex)?1:0;begin(pg,T[k],RW,RH);tex('uImg',src,0);fn();draw3();a=k;return T[k].tex;};
   if(on.thr)curTex=lkp(curTex,P.thx,thrU);
   if(on.half)curTex=lkp(curTex,P.htx,htU);
-  if(on.glit)curTex=lkp(curTex,P.glx,glU);
+  if(on.glit){if(GL.mode===0&&glsOk())curTex=glSpec(curTex,lkp);else{glsIdle();curTex=lkp(curTex,P.glx,glU);}}else glsIdle();
   if(on.vhs)curTex=lkp(curTex,P.vhsx,vhU);
   const lay=CLN.on&&((on.slide&&slots.length>0)||(on.roto&&RTP.mode===4&&srNeed())||STP.n>0);
   let fk=-1;
@@ -3135,6 +3240,7 @@ function loop(t){
   requestAnimationFrame(loop);
   if(st.source==='none'||HQ.busy||t-last<(Q.level>=2?30:14))return;
   last=t;
+  if(FRZ.on&&frzHold())return;
   if(st.source==='demo')drawDemo(t);
   const s=getSource();if(!s||!s.w)return;
   try{render(s,t);RERR.n=0;}catch(e){console.error(e);if(++RERR.n===20&&!RERR.shown){RERR.shown=1;toast('Un efecto está fallando en este dispositivo. Desactiva el último que activaste o toca «Aleatorio» para reiniciar.');}}
@@ -3921,7 +4027,7 @@ function moshPass(a,cur,prev){
     begin(P.yuv,DM.ms[DM.mi],RW,RH);tex('uImg',T[a].tex,0);draw3();
     return a;
   }
-  const k=[1,2,4][DM.blk],hold=FRZ.on;
+  const k=[1,2,4][DM.blk];
   /* 1) estimación de movimiento: grueso (macrobloque) + refinado a cuarto de pixel por sub-bloque */
   if(!DM.pdup){
     const vp=mvA[DM.vi],vn=mvA[1-DM.vi];
@@ -3931,11 +4037,11 @@ function moshPass(a,cur,prev){
     DM.pg=1;
   }else DM.pg*=1-DM.vdec/1000;
   const src=DM.ms[DM.mi],dst=DM.ms[1-DM.mi];
-  const useRes=!hold&&DM.qp<51&&DM.dc>0;
+  const useRes=DM.qp<51&&DM.dc>0;
   /* 2) compensación de movimiento (luma con vector, croma 4:2:0 con su propia rejilla) */
   begin(P.mosh,DM.pr,RW,RH);tex('uRef',src.tex,0);tex('uV',DM.vs.tex,1);tex('uImg',T[a].tex,2);
   U('uPx',[RW,RH]);U('uGain',DM.gain/100*DM.pg);U('uRot',DM.rot*Math.PI/180);U('uJit',DM.jit/100);U('uVq',DM.vq/2);
-  U('uSoft',DM.soft?1:0);U('uC420',DM.c420?1:0);U('uTm',now);U('uRs',hold?0:Math.pow(DM.res/100,2)*.3);draw3();
+  U('uSoft',DM.soft?1:0);U('uC420',DM.c420?1:0);U('uTm',now);U('uRs',Math.pow(DM.res/100,2)*.3);draw3();
   let cur2=DM.pr;
   /* 3) residuo: transformada 4×4 + cuantización con QP, con bloques intra cuando la predicción es mala */
   if(useRes){
@@ -4354,7 +4460,7 @@ function medAdd(files){
       el.style.cssText='position:fixed;left:0;top:0;width:8px;height:8px;opacity:.01;pointer-events:none;z-index:-1';el.setAttribute('webkit-playsinline','');el.defaultMuted=true;
       document.body.append(el);el.src=url;
       const it={type:'video',el,url,name:f.name,thumb:''};
-      const kick=()=>{if(medEl()===el&&el.paused)el.play().catch(()=>{});};
+      const kick=()=>{if(medEl()===el&&el.paused&&!FRZ.on)el.play().catch(()=>{});};
       el.addEventListener('loadeddata',()=>{try{el.currentTime=Math.min(.3,(el.duration||1)/2);}catch(e){}kick();},{once:true});
       el.addEventListener('seeked',()=>{if(!it.thumb)medThumb(it,el);kick();});
       el.addEventListener('canplay',kick);el.addEventListener('pause',()=>{if(medEl()===el&&!el.ended&&document.visibilityState==='visible')setTimeout(kick,150);});
@@ -4440,24 +4546,51 @@ function medRender(){
   p.addEventListener('click',()=>{if(auInit())AU.ctx.resume().catch(()=>{});$('#file').click();});
   b.append(p);
 }
-/* ---------- CONGELAR: mientras lo mantienes apretado, la imagen de entrada queda fija ---------- */
-const FRZ={on:false,latch:false};
-const frzSrc=()=>FRZ.on&&!st.on.mosh;
+/* ---------- CONGELAR: la pantalla entera queda quieta (imagen, efectos, datamosh, geometría, ruido…) ----------
+   Mientras está congelado no se calcula nada nuevo: se vuelve a pintar el cuadro guardado (para que la grabación siga
+   teniendo cuadros). El reloj de los efectos se descuenta (FRZ.lag), así al soltar todo sigue desde donde estaba. */
+const FRZ={on:false,latch:false,snap:null,t0:0,lag:0,key:'',warn:false};
+const frzSrc=()=>FRZ.on;
+const frzKey=()=>st.source+'|'+st.facing+'|'+(typeof MED!=='undefined'?MED.cur:'');
 function frzSet(v){
   if(v===FRZ.on)return;
   if(v&&(st.source==='none'||!frameN))return;
-  FRZ.on=v;
-  const e=medEl();if(e&&st.source==='video'){if(v&&!st.on.mosh)e.pause();else e.play().catch(()=>{});}
-  const bt=document.getElementById('frz');if(bt)bt.classList.toggle('on',v);
+  if(v){
+    try{
+      const c=document.createElement('canvas');c.width=out.width;c.height=out.height;
+      c.getContext('2d').drawImage(out,0,0);FRZ.snap=c;
+    }catch(e){FRZ.snap=null;}
+    FRZ.t0=performance.now();FRZ.key=frzKey();FRZ.warn=false;FRZ.on=true;
+  }else{
+    FRZ.on=false;FRZ.snap=null;FRZ.latch=false;
+    FRZ.lag+=(performance.now()-FRZ.t0)/1000;           // el reloj no salta: lo congelado no cuenta
+  }
+  const e=medEl();if(e&&st.source==='video'){if(v)e.pause();else e.play().catch(()=>{});}
+  const bt=document.getElementById('frz');if(bt){bt.classList.toggle('on',v);if(!v)bt.classList.remove('lt');bt.setAttribute('aria-pressed',v?'true':'false');}
+  if(FRZ.lab)FRZ.lab();
 }
+/* cada cuadro del bucle: true = sigue congelado (no hay que calcular nada) */
+function frzHold(){
+  if(!FRZ.on)return false;
+  if(window.m3dActive&&window.m3dActive()){frzSet(false);return false;}   // la bandeja 3D necesita cuadros distintos
+  if(FRZ.snap&&(FRZ.snap.width!==out.width||FRZ.snap.height!==out.height||FRZ.key!==frzKey())){frzSet(false);return false;}   // cambió el formato o el medio: se suelta solo
+  if(FRZ.snap)octx.drawImage(FRZ.snap,0,0);
+  return true;
+}
+/* si tocas un ajuste con todo congelado, avisa una vez por qué no se ve el cambio */
+document.addEventListener('input',e=>{
+  if(!FRZ.on||FRZ.warn)return;
+  const t=e.target;if(!t||!t.closest||t.closest('#frz'))return;
+  FRZ.warn=true;toast('Pantalla congelada: suelta el botón ❄ para ver el cambio en vivo.');
+},true);
 (function(){
   const bt=document.createElement('button');bt.id='frz';bt.type='button';
-  bt.setAttribute('aria-label','Congelar imagen: mantén apretado, o toca para dejarla fija');bt.setAttribute('aria-pressed','false');
+  bt.setAttribute('aria-label','Congelar toda la pantalla: mantén apretado, o toca para dejarla fija');bt.setAttribute('aria-pressed','false');
   bt.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9 3.8l3 2.4 3-2.4M9 20.2l3-2.4 3 2.4"/></svg><span></span>';
   document.body.append(bt);
   const stop=e=>{e.preventDefault();e.stopPropagation();};
   let t0=0,was=false,act=null;
-  const lab=()=>{bt.title=FRZ.latch?'Imagen fija (toca para soltar)':'Congelar: mantén apretado o toca para fijar';bt.classList.toggle('lt',FRZ.latch);bt.setAttribute('aria-pressed',FRZ.on?'true':'false');};
+  const lab=()=>{bt.title=FRZ.latch?'Pantalla fija (toca para soltar)':'Congelar todo: mantén apretado o toca para fijar';bt.classList.toggle('lt',FRZ.latch);bt.setAttribute('aria-pressed',FRZ.on?'true':'false');};
   FRZ.lab=lab;
   bt.addEventListener('pointerdown',e=>{stop(e);try{bt.setPointerCapture(e.pointerId);}catch(x){}
     act=e.pointerId;t0=e.timeStamp;was=FRZ.latch;
@@ -4849,7 +4982,7 @@ const THR={t:50,soft:8,ch:0,con:100,blur:0,adp:55,adr:24,nt:2,na:50,ns:2,nan:12,
 function rgOb(obj,pre,list){list.forEach(d=>reg({id:pre+d[0],lab:d[1],t:'r',min:d[2],max:d[3],step:1,lk:'efectos',get:()=>obj[d[0]],set:v=>{obj[d[0]]=v;}}));}
 function rgEn(obj,pre,id,lab,opts){reg({id:pre+id,lab,t:'e',opts,lk:'efectos',get:()=>obj[id],set:v=>{obj[id]=v;}});}
 function rgBo(obj,pre,id,lab){reg({id:pre+id,lab,t:'b',lk:'efectos',get:()=>obj[id],set:v=>{obj[id]=v;}});}
-[['amt','Glitch · cantidad'],['size','Glitch · tamaño de bloque'],['vhs','VHS · intensidad'],['ht','Halftone · mezcla'],['dot','Halftone · tamaño del punto']].forEach(d=>{
+[['amt','Glitch · cantidad'],['size','Glitch clásico · tamaño de bloque'],['vhs','VHS · intensidad'],['ht','Halftone · mezcla'],['dot','Halftone · tamaño del punto']].forEach(d=>{
   reg({id:'gx.'+d[0],lab:d[1],t:'r',min:0,max:100,step:1,lk:'efectos',rg:'amt',get:()=>GX[d[0]],set:v=>{GX[d[0]]=v;}});
 });
 reg({id:'gx.col',lab:'Halftone a color',t:'b',lk:'efectos',get:()=>GX.col,set:v=>{GX.col=v;}});
@@ -4871,6 +5004,71 @@ rgBo(THR,'th.','inv','Invertir');
 const VQ=[[1,1,1,1,1],[1.4,1.3,1.3,1.4,1],[1.8,1.7,1.7,1.9,1],[.6,.7,.7,.7,.8],[1.6,2,2,1.6,2.2]];
 function glU(){
   U('uAmt',GX.amt/100);U('uBs',GX.size/100);U('uRt',GL.rate);U('uDu',GL.duty/100);U('uSp',GL.split/100);U('uMb',GL.mb/100);U('uTe',GL.te/100);U('uSm',GL.sm/100);U('uDg',GL.dg/100);U('uRoll',GL.roll/100);
+}
+/* ---- Glitch espectral: estado, parámetros y pipeline ---- */
+const SP={q:30,low:55,mid:60,high:60,dc:45,chr:55,run:40,runs:2,cov:30,swap:35,kill:30,blk:1,keep:60,aud:60,eqL:100,eqM:100,eqH:100};
+GL.mode=0;
+rgEn(GL,'gl.','mode','Modo de glitch',['Espectral','Clásico']);
+rgEn(SP,'sp.','blk','Tamaño de bloque del códec',['Fino','Medio','Grande','Enorme']);
+[['q','Compresión (cuantización)',0,100],['keep','Conservar detalle original',0,100],['eqL','Graves de la imagen %',0,300],['eqM','Medios de la imagen %',0,300],['eqH','Agudos de la imagen %',0,300],
+ ['low','Daño en graves',0,100],['mid','Daño en medios',0,100],['high','Daño en agudos',0,100],['dc','Arrastre de color por fila',0,100],['chr','Daño de color',0,100],
+ ['run','Largo del tramo roto',0,100],['runs','Tramos por evento',1,3],['cov','Bloques sueltos dañados',0,100],['swap','Textura cambiada de lugar',0,100],['kill','Frecuencias cortadas',0,100],['aud','Seguir la música',0,100]].forEach(d=>{
+  reg({id:'sp.'+d[0],lab:d[1],t:'r',min:d[2],max:d[3],step:1,lk:'efectos',rg:'amt',get:()=>SP[d[0]],set:v=>{SP[d[0]]=v;}});
+});
+const GS={w:0,h:0,A:null,X:null,Y:null,idle:0,ev:-1,on:false,seed:1,rr:[],kk:0,fUntil:0,fN:0};
+function glsFree(){if(GS.A){freeRT(GS.A);freeRT(GS.X);freeRT(GS.Y);GS.A=GS.X=GS.Y=null;}}
+function glsIdle(){if(GS.A&&++GS.idle>120)glsFree();}
+const glsOk=()=>F16!==F8&&P.gdown&&P.gdct&&P.gcorr&&P.glcomp;
+function mb32(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+/* eventos: cada 1/rate s cambia el patrón de daño; un golpe de bombo fuerza un evento nuevo */
+function glsEvent(){
+  if(SP.aud>0&&AUD.on&&AU.live){
+    if(AU.kickEvt||AU.kick>.85){if(!GS.kk){GS.kk=1;GS.fN++;GS.fUntil=now+.14;}}else if(AU.kick<.3)GS.kk=0;
+  }
+  const forced=now<GS.fUntil;
+  const key=forced?1e6+GS.fN:Math.floor(now*GL.rate);
+  if(key!==GS.ev){
+    GS.ev=key;const R=mb32(Math.imul(key|0,2654435761)^0x5bd1e995);
+    GS.on=forced||R()<GL.duty/100;GS.seed=1+Math.floor(R()*900000);
+    GS.rr=[];for(let i=0;i<12;i++)GS.rr.push(R());
+  }
+  return GS.on;
+}
+function glsBands(){
+  const amt=GX.amt/100,aud=(SP.aud>0&&AUD.on&&AU.live)?SP.aud/100:0,au=[AU.bass,AU.mid,AU.high];
+  return [SP.low,SP.mid,SP.high].map((v,i)=>Math.min(1,v/100*amt*1.7*(1+aud*au[i]*2.2)));
+}
+function glSpec(cur,lkp){
+  const act=glsEvent(),qOn=SP.q>0,eqOn=SP.eqL!==100||SP.eqM!==100||SP.eqH!==100;
+  if(!act&&!qOn&&!eqOn){glsIdle();return cur;}
+  GS.idle=0;
+  const s=Math.max(1,[8,16,32,64][SP.blk|0]*Math.max(.5,RH/1280)/8);
+  const Wd=Math.max(8,Math.ceil(RW/s/8)*8),Hd=Math.max(8,Math.ceil(RH/s/8)*8);
+  if(GS.A&&(GS.w!==Wd||GS.h!==Hd))glsFree();
+  if(!GS.A){GS.A=mkRT(Wd,Hd,F16);GS.X=mkRT(Wd,Hd,F16);GS.Y=mkRT(Wd,Hd,F16);GS.w=Wd;GS.h=Hd;}
+  const nbx=Wd/8,nby=Hd/8,N=nbx*nby;
+  const amt=GX.amt/100;
+  const bd=glsBands();
+  const c=SP.q/100,qual=90*Math.pow(3/90,c),scale=qual<50?5000/qual:200-2*qual;
+  const frac=Math.pow(SP.run/100,1.6);
+  /* 1) bajar de resolución y pasar a YCbCr */
+  begin(P.gdown,GS.A,Wd,Hd);tex('uImg',cur,0);U('uS',Math.max(RW/Wd,RH/Hd));draw3();
+  const dct=(src,dst,dx,dy,inv)=>{begin(P.gdct,dst,Wd,Hd);tex('uC',src.tex,0);U('uDir',[dx,dy]);U('uInv',inv);draw3();};
+  /* 2) DCT 8×8 (horizontal y vertical) */
+  dct(GS.A,GS.X,1,0,0);dct(GS.X,GS.Y,0,1,0);
+  /* 3) cuantización + daño en el dominio de la frecuencia */
+  begin(P.gcorr,GS.X,Wd,Hd);tex('uC',GS.Y.tex,0);
+  U('uNb',[nbx,nby]);U('uDm',bd);U('uEq',[SP.eqL/100,SP.eqM/100,SP.eqH/100]);U('uQs',scale/100);U('uQon',qOn?1:0);
+  U('uAmp',act?Math.min(1,amt*1.7):0);U('uSeed',GS.seed);U('uDc',Math.min(1,SP.dc/100*amt*1.5));U('uCd',SP.chr/100*1.5);U('uCov',SP.cov/100);U('uSw',SP.swap/100);U('uKl',SP.kill/100);
+  for(let k=0;k<3;k++){
+    const u=GS.rr.length?GS.rr.slice(k*4,k*4+4):[0,0,0,0];
+    const on=act&&k<Math.round(SP.runs);
+    U('uR'+k,on?[Math.floor(u[0]*N),Math.max(2,(2+frac*(nbx*3+N*.15))*(.5+u[1])),1+Math.floor(u[2]*900000),.55+.45*u[3]]:[0,0,0,0]);
+  }
+  draw3();
+  /* 4) DCT inversa y recomposición con el detalle original */
+  dct(GS.X,GS.Y,0,1,1);dct(GS.Y,GS.X,1,0,1);
+  return lkp(cur,P.glcomp,()=>{tex('uDec',GS.X.tex,1);tex('uCl',GS.A.tex,2);U('uW',[Wd,Hd]);U('uKp',SP.keep/100);});
 }
 function vhU(){
   const A=GX.vhs/100,q=VQ[VH.q];
@@ -5197,7 +5395,7 @@ function buildEffectSettings(box){
     b.append(rd);
     sl(b,['md.auto']);
     const c=H_('div','chips wrap');['md.kick','md.rnd','cl.on'].forEach(k=>mkChip(c,RI[k]));b.append(c);
-    b.append(H_('p','hint','Carga varios videos/fotos y toca su miniatura (arriba) para saltar entre ellos. Con Datamosh activo, al cambiar de medio la imagen NO se reinicia: el nuevo contenido se derrite sobre el anterior hasta que mandes un I-frame. El botón ❄ (derecha) congela mientras lo mantienes apretado. Capas limpias: slides, copias del roto y sellos se dibujan al final, sin que los demás efectos los toquen.'));
+    b.append(H_('p','hint','Carga varios videos/fotos y toca su miniatura (arriba) para saltar entre ellos. Con Datamosh activo, al cambiar de medio la imagen NO se reinicia: el nuevo contenido se derrite sobre el anterior hasta que mandes un I-frame. El botón ❄ (derecha) congela TODA la pantalla (imagen y efectos, también el datamosh) mientras lo mantienes apretado, o la deja fija si solo lo tocas. Capas limpias: slides, copias del roto y sellos se dibujan al final, sin que los demás efectos los toquen.'));
   }));
   box.append(fxDetails('MODULATION · ONDA',b=>{
     sel(b,['mu.md','mu.or']);
@@ -5331,12 +5529,54 @@ function buildEffectSettings(box){
     b.append(H_('p','hint','Safari en iPhone no expone el sensor LiDAR a las páginas web, así que este panel busca cualquier cámara o API de profundidad que sí aparezca y te dice el resultado. Si exportas un mapa de profundidad desde una app LiDAR (imagen o video donde brillo = cercanía), cárgalo aquí: Deep Map y el Escaneo 3D lo usan en lugar de la estimación.'));
   }));
   box.append(fxDetails('GLITCH · EVENTOS',b=>{
-    sl(b,['gx.amt','gl.rate','gl.duty','gx.size']);
-    b.append(H_('p','hint','Los glitches ocurren en ráfagas: “Eventos por segundo” marca cuántas veces cambia el patrón y “Tiempo activo” cuánto de ese tiempo hay glitch. Tamaño de bloque regula el alto de las bandas y el tamaño de los macrobloques. Todo se puede modular con el kick o la caja.'));
+    sel(b,['gl.mode']);
+    sl(b,['gx.amt','gl.rate','gl.duty']);
+    b.append(H_('p','hint','Espectral: la imagen se pasa a frecuencias (DCT de 8×8, igual que JPEG o vídeo), se comprime y se rompe como un archivo corrupto de verdad: graves, medios y agudos se dañan por separado y el error se arrastra por tramos de bloques. Clásico: bandas, macrobloques y desgarro (modo anterior). “Eventos por segundo” es cuántas veces cambia el patrón de daño y “Tiempo activo” cuánto de ese tiempo hay glitch. Con música, cada golpe de bombo dispara un evento nuevo.'));
   }));
-  box.append(fxDetails('GLITCH · CAPAS',b=>{
-    sl(b,['gl.split','gl.mb','gl.te','gl.sm','gl.dg','gl.roll']);
-    b.append(H_('p','hint','Separación RGB abre los canales. Macrobloques mueve cuadros enteros. Desgarro desplaza bandas de líneas. Estiramiento congela píxeles en horizontal. Artefactos digitales mete bloques de color, negativos y posterizado. Rollo vertical hace saltar la imagen hacia arriba o abajo.'));
+  box.append(fxDetails('GLITCH · DAÑO',b=>{
+    const cv=H_('canvas','');cv.width=256;cv.height=96;
+    cv.style.cssText='width:100%;height:auto;aspect-ratio:256/96;border-radius:10px;background:rgba(127,127,127,.12);display:block;margin:2px 0 10px';
+    b.append(cv);
+    const cx=cv.getContext('2d');
+    const sm=(a2,b2,x)=>{const t=Math.min(1,Math.max(0,(x-a2)/(b2-a2)));return t*t*(3-2*t);};
+    const cols=[[70,190,255],[255,200,60],[255,70,160]],nm=['GRAVES','MEDIOS','AGUDOS'];
+    const draw=()=>{
+      const bd=glsBands();cx.clearRect(0,0,256,96);
+      for(let v=0;v<8;v++)for(let u=0;u<8;u++){
+        const r=u+v,wL=1-sm(2,4,r),wH=sm(7,9,r),wM=1-wL-wH;
+        const c=[0,1,2].map(i=>cols[0][i]*wL+cols[1][i]*wM+cols[2][i]*wH);
+        const d=wL*bd[0]+wM*bd[1]+wH*bd[2];
+        cx.fillStyle='rgba('+(c[0]|0)+','+(c[1]|0)+','+(c[2]|0)+','+(.16+.84*d).toFixed(3)+')';
+        cx.fillRect(4+u*11,4+v*11,10,10);
+      }
+      cx.font='600 9px -apple-system,system-ui,sans-serif';cx.textBaseline='middle';
+      for(let i=0;i<3;i++){
+        const y=12+i*26,c=cols[i];
+        cx.fillStyle='rgba(127,127,127,.28)';cx.fillRect(112,y+8,136,6);
+        cx.fillStyle='rgb('+c[0]+','+c[1]+','+c[2]+')';cx.fillRect(112,y+8,136*bd[i],6);
+        cx.fillStyle='rgba(160,160,160,.95)';cx.fillText(nm[i],112,y+1);
+      }
+      cx.fillStyle=GS.on&&GL.mode===0?'rgb(255,70,70)':'rgba(127,127,127,.4)';cx.beginPath();cx.arc(244,8,4,0,6.3);cx.fill();
+    };
+    draw();b.addEventListener('input',draw);b.addEventListener('change',draw);
+    let seen=false,wait=0,fr=0;
+    const tick=()=>{
+      if(cv.isConnected)seen=true;else if(seen||++wait>900)return;
+      if(cv.isConnected&&cv.getClientRects().length&&(++fr%3===0))draw();
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    sl(b,['sp.low','sp.mid','sp.high','sp.dc','sp.chr','sp.run','sp.runs','sp.cov','sp.swap','sp.kill','sp.aud']);
+    b.append(H_('p','hint','La cuadrícula es el bloque de 8×8 frecuencias: arriba a la izquierda las más graves (formas grandes), abajo a la derecha las más agudas (detalle fino). Cada banda se daña por separado: graves = manchas y formas que se deforman; medios = bordes y texturas; agudos = ruido y anillos. “Arrastre de color por fila” desplaza el color desde el punto del error hasta el final del tramo, como un error de lectura real. “Tramo roto” es cuántos bloques seguidos se corrompen; “Textura cambiada” trae el detalle de otro lugar; “Frecuencias cortadas” deja bloques lisos. Con música, los graves, medios y agudos del audio empujan cada banda.'));
+  }));
+  box.append(fxDetails('GLITCH · CÓDEC',b=>{
+    sel(b,['sp.blk']);
+    sl(b,['sp.q','sp.keep','sp.eqL','sp.eqM','sp.eqH']);
+    b.append(H_('p','hint','Compresión aplica la cuantización de JPEG (tablas reales): a más compresión se pierden los agudos primero y aparecen los bloques. “Conservar detalle original” mezcla el detalle fino de la imagen real con el daño: abajo se ve el resultado puro del códec, arriba solo el daño. Los tres ecualizadores amplifican o apagan cada banda de la imagen (100 % = sin cambio): agudos a 0 desenfoca, graves a 0 deja solo bordes, agudos a 250 % afila con halos.'));
+  }));
+  box.append(fxDetails('GLITCH · CLÁSICO',b=>{
+    sl(b,['gx.size','gl.split','gl.mb','gl.te','gl.sm','gl.dg','gl.roll']);
+    b.append(H_('p','hint','Solo para el modo Clásico. Tamaño de bloque regula el alto de las bandas y de los macrobloques. Separación RGB abre los canales. Macrobloques mueve cuadros enteros. Desgarro desplaza bandas de líneas. Estiramiento congela píxeles en horizontal. Artefactos digitales mete bloques de color, negativos y posterizado. Rollo vertical hace saltar la imagen hacia arriba o abajo.'));
   }));
   box.append(fxDetails('VHS · CINTA',b=>{
     sel(b,['vh.q']);
@@ -6157,7 +6397,7 @@ const RKMODS=[
  {id:'cam',cat:'imagen',name:'Cámara vieja',desc:'Look de cámara de video con sello de fecha',ons:['cam'],titles:['CÁMARA VIEJA · AJUSTES']},
  {id:'face',cat:'sujeto',name:'Caras',desc:'Detecta caras y les pone formas (cuadrado, estrella…) con color, mosaico, pixelado, cubos o blur',ons:['face'],titles:['CARAS · FORMA','CARAS · RELLENO','CARAS · COLOR','CARAS · SEGUIMIENTO']},
  {id:'scan',cat:'imagen',name:'Escaneo 3D',desc:'Nube de puntos 3D con profundidad (sensor si existe)',ons:['scan'],titles:['ESCANEO 3D · NUBE','ESCANEO 3D · LIDAR / PROFUNDIDAD']},
- {id:'glit',cat:'imagen',name:'Glitch',desc:'Bandas, macrobloques, desgarro y artefactos digitales',ons:['glit'],titles:['GLITCH · EVENTOS','GLITCH · CAPAS']},
+ {id:'glit',cat:'imagen',name:'Glitch',desc:'Rompe la imagen por frecuencias, como un códec dañado (DCT), o en modo clásico',ons:['glit'],titles:['GLITCH · EVENTOS','GLITCH · DAÑO','GLITCH · CÓDEC','GLITCH · CLÁSICO']},
  {id:'vhs',cat:'imagen',name:'VHS',desc:'Cinta analógica: tracking, croma, dropouts y ruido',ons:['vhs'],titles:['VHS · CINTA','VHS · SEÑAL']},
  {id:'half',cat:'imagen',name:'Halftone',desc:'Trama de impresión CMYK, LED y más formas de punto',ons:['half'],titles:['HALFTONE · TRAMA','HALFTONE · TINTA Y PAPEL']},
  {id:'thr',cat:'imagen',name:'Threshold',desc:'Umbral con ruido, dither y texturas',ons:['thr'],titles:['THRESHOLD · UMBRAL','THRESHOLD · RUIDO Y TEXTURA','THRESHOLD · COLOR']},
@@ -6457,7 +6697,10 @@ const FACT=[
  {name:'★ Threshold película',p:{'on.mosaic':0,'on.track':0,'on.thr':1,'th.pal':0,'th.nt':1,'th.na':40,'th.tt':3,'th.ta':50,'th.nan':18,'th.gr':45,'a.geo':0,'int':50},mx:[]},
  {name:'★ VHS cinta gastada',p:{'on.mosaic':0,'on.track':0,'on.vhs':1,'gx.vhs':85,'vh.q':4,'a.geo':0,'int':50},mx:[]},
  {name:'★ Halftone CMYK',p:{'on.mosaic':0,'on.track':0,'on.half':1,'ht.md':0,'ht.mis':40,'gx.dot':45,'a.geo':0,'int':50},mx:[]},
- {name:'★ Glitch bloques',p:{'on.mosaic':0,'on.track':0,'on.glit':1,'gx.amt':65,'gx.size':45,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Glitch bloques',p:{'on.mosaic':0,'on.track':0,'on.glit':1,'gl.mode':0,'gx.amt':65,'gl.rate':6,'gl.duty':70,'sp.blk':1,'sp.q':40,'sp.low':55,'sp.mid':70,'sp.high':65,'sp.dc':55,'sp.run':45,'sp.runs':2,'sp.cov':30,'sp.swap':35,'sp.kill':30,'sp.keep':55,'a.geo':0,'int':50},mx:[]},
+ {name:'★ JPEG corrupto',p:{'on.mosaic':0,'on.track':0,'on.glit':1,'gl.mode':0,'gx.amt':75,'gl.rate':4,'gl.duty':85,'sp.blk':0,'sp.q':62,'sp.low':35,'sp.mid':60,'sp.high':85,'sp.dc':85,'sp.chr':75,'sp.run':55,'sp.runs':3,'sp.cov':20,'sp.swap':15,'sp.kill':20,'sp.keep':35,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Glitch espectral audio',p:{'on.mosaic':0,'on.track':0,'on.glit':1,'gl.mode':0,'gx.amt':70,'gl.rate':10,'gl.duty':60,'sp.blk':1,'sp.q':25,'sp.low':65,'sp.mid':55,'sp.high':55,'sp.dc':60,'sp.run':35,'sp.runs':2,'sp.cov':40,'sp.swap':45,'sp.kill':35,'sp.keep':60,'sp.aud':100,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Glitch clásico',p:{'on.mosaic':0,'on.track':0,'on.glit':1,'gl.mode':1,'gx.amt':65,'gx.size':45,'a.geo':0,'int':50},mx:[]},
  {name:'★ VHS',p:{'on.mosaic':0,'on.track':0,'on.vhs':1,'on.cam':1,'cm.osd':1,'cm.warm':25,'cm.soft':30,'gx.vhs':70,'a.geo':0,'int':50},mx:[]},
  {name:'★ Halftone',p:{'on.mosaic':0,'on.track':0,'on.half':1,'gx.ht':100,'gx.dot':45,'a.geo':0,'int':50},mx:[]},
  {name:'★ Silueta fantasma',p:{'on.mosaic':0,'on.track':0,'on.roto':1,'ro.mode':5,'ro.line':0,'ro.soft':55,'ro.ghost':72,'ro.mem':0,'a.geo':0,'int':50},mx:[]},
@@ -8185,7 +8428,7 @@ void main(){
   window.openStudioCam=open;
 })();
 
-window.__rx={st,EFFECTS,setP,RI,FX,TL,CR,TKM,AU,tlFire};
+window.__rx={st,EFFECTS,setP,RI,FX,TL,CR,TKM,AU,AUD,tlFire,GS,SP,GL,GX,glsEvent,glsIdle};
 /* el visor de exportación va a nivel de body para quedar por encima de todo (tira de capas, estudio, ajustes) */
 (function viewerTop(){['viewer','toast'].forEach(i=>{const v=document.getElementById(i);if(v&&v.parentElement!==document.body)document.body.append(v);});})();
 /* ícono para «Añadir a pantalla de inicio» (iOS pide PNG) */
