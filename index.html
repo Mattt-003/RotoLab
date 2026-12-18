@@ -990,7 +990,7 @@ void main(){
   c0=(vec2(cell)+uK*.5)*4.;
   for(int s=0;s<12;s++){po[s]=((vec2(float(s%3),float(s/3))+.5)/vec2(3.,4.)-.5)*B;cl[s]=L(uCur,c0+po[s]);}
   int R=int(uR);int H=R/2;
-  float best=sadAt(vec2(0.))-.02;vec2 bm=vec2(0.);float bs=best+.02;
+  float best=sadAt(vec2(0.))-.05;vec2 bm=vec2(0.);float bs=best+.05;
   for(int dy=-H;dy<=H;dy++)for(int dx=-H;dx<=H;dx++){
     vec2 d=vec2(float(dx),float(dy))*2.;
     float sd=sadAt(d);float cost=sd+uLam*length(d);
@@ -1041,26 +1041,64 @@ void main(){
   vec2 v=acc>.5?bv:vp;float e=acc>.5?bc:cP;
   o=vec4(clamp((v*.5+8.)/16.,0.,1.),clamp(e/16.*4.,0.,1.),acc);
 }`;
+SRC.mvs=`
+uniform sampler2D uV;uniform float uRad;
+void main(){
+  ivec2 g=ivec2(gl_FragCoord.xy);ivec2 sz=textureSize(uV,0);
+  vec2 s=vec2(0.);float ws=0.;int R=int(uRad+.5);
+  for(int j=-6;j<=6;j++){if(j<-R||j>R)continue;for(int i=-6;i<=6;i++){if(i<-R||i>R)continue;
+    float w=exp(-float(i*i+j*j)/(.5*uRad*uRad+.5));
+    s+=texelFetch(uV,clamp(g+ivec2(i,j),ivec2(0),sz-1),0).rg*w;ws+=w;}}
+  vec4 c=texelFetch(uV,g,0);
+  o=vec4(s/ws,c.b,c.a);
+}`;
 SRC.mosh=`
-uniform sampler2D uRef,uV,uImg;uniform vec2 uPx;uniform float uGain,uRot,uJit,uVq,uSoft,uC420,uTm,uRs;
+uniform sampler2D uRef,uV,uImg;uniform vec2 uPx;uniform float uGain,uRot,uJit,uVq,uSoft,uC420,uTm,uRs,uBic,uGr,uGs,uCr,uSat,uVsm;
 ${YUVG}
 float hh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+/* Catmull-Rom con 5 lecturas bilineales: interpolación nítida (como el filtro de medio píxel de un códec, con lóbulos negativos) */
+vec3 cr3(vec2 fp){
+  vec2 tp=floor(fp-.5)+.5,f=fp-tp;
+  vec2 w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f),w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f);
+  vec2 w12=w1+w2,t12=(tp+w2/w12)/uPx,t0=(tp-1.)/uPx,t3=(tp+2.)/uPx;
+  float a=w12.x*w0.y,b=w0.x*w12.y,c=w12.x*w12.y,d=w3.x*w12.y,e=w12.x*w3.y;
+  vec3 r=texture(uRef,vec2(t12.x,t0.y)).rgb*a+texture(uRef,vec2(t0.x,t12.y)).rgb*b+texture(uRef,t12).rgb*c+texture(uRef,vec2(t3.x,t12.y)).rgb*d+texture(uRef,vec2(t12.x,t3.y)).rgb*e;
+  return r/(a+b+c+d+e);
+}
 void main(){
   ivec2 vs=textureSize(uV,0);
   ivec2 cell=clamp(ivec2(vUv*vec2(vs)),ivec2(0),vs-1);
-  vec2 d=texelFetch(uV,cell,0).rg*16.-8.;
-  d*=uGain;
+  vec2 d0=mix(texelFetch(uV,cell,0).rg,texture(uV,vUv).rg,uVsm)*16.-8.;
+  float gate=smoothstep(.05,.5,length(d0));
+  vec2 d=d0*uGain;
   float cr=cos(uRot),sr=sin(uRot);d=vec2(cr*d.x-sr*d.y,sr*d.x+cr*d.y);
   if(uJit>0.){vec2 h=vec2(hh(vec2(cell)+floor(uTm*10.)),hh(vec2(cell).yx+7.+floor(uTm*10.)))-.5;d+=h*uJit*4.;}
   if(uVq>.01)d=floor(d/uVq+.5)*uVq;
   vec2 fp=gl_FragCoord.xy+d*uPx/vec2(216.,384.);
+  /* grano: cada trocito de la imagen se desplaza al azar, solo donde hay movimiento (se acumula cuadro a cuadro) */
+  if(uGr>0.){
+    float gs=max(1.,uGs*uPx.x/1080.);
+    vec2 gc=floor(gl_FragCoord.xy/gs);float sd=floor(uTm*60.)*7.13;
+    vec2 hn=vec2(hh(gc+sd),hh(gc.yx+31.7+sd))-.5;
+    fp+=hn*uGr*gate*gs*1.8;
+  }
   vec3 pv;
-  if(uSoft>.5)pv.x=texture(uRef,fp/uPx).r;
-  else pv.x=texelFetch(uRef,clamp(ivec2(floor(fp)),ivec2(0),ivec2(uPx)-1),0).r;
+  vec3 sm=vec3(0.);
+  if(uSoft>.5){
+    if(uBic>.5){sm=cr3(fp);pv.x=sm.x;}
+    else pv.x=texture(uRef,fp/uPx).r;
+  }else pv.x=texelFetch(uRef,clamp(ivec2(floor(fp)),ivec2(0),ivec2(uPx)-1),0).r;
   vec2 cp=uC420>.5?(floor(fp/2.)*2.+1.):fp;
   pv.yz=texture(uRef,cp/uPx).gb;
+  /* crujido: nitidez y contraste que se acumulan solo en lo que se mueve; color que se satura con el arrastre */
+  if(uCr>0.&&gate>0.){
+    float n=.25*(texture(uRef,(fp+vec2(1.5,0.))/uPx).r+texture(uRef,(fp-vec2(1.5,0.))/uPx).r+texture(uRef,(fp+vec2(0.,1.5))/uPx).r+texture(uRef,(fp-vec2(0.,1.5))/uPx).r);
+    pv.x+=(pv.x-n)*uCr*gate+(hh(gl_FragCoord.xy+floor(uTm*60.)*3.7)-.5)*uCr*.4*gate;
+    pv.x=(pv.x-.5)*(1.+uCr*.008*gate)+.5;
+  }
+  if(uSat>0.)pv.yz=(pv.yz-.5)*(1.+uSat*gate)+.5;
   vec3 cu=toY(texture(uImg,vUv).rgb);
-  o=vec4(mix(pv,cu,uRs),1.);
+  o=vec4(mix(clamp(pv,0.,1.),cu,uRs),1.);
 }`;
 SRC.mres=`
 uniform sampler2D uP,uImg,uV;uniform float uIT;uniform vec2 uPx;
@@ -3985,19 +4023,20 @@ function stampClear(){STP.rt.forEach(freeRT);STP.rt=[];STP.n=0;STP.head=0;}
 
 /* ---------- DATAMOSH real: se quita el I-frame y los vectores de movimiento arrastran los píxeles viejos ---------- */
 const DM={res:0,gain:100,blk:0,rng:5,kf:10,kick:true,want:1,last:0,ms:[null,null],mi:0,w:0,h:0,idle:0,
-  dc:100,ck:40,ib:0,inr:25,soft:true,vis:false,qp:32,db:50,c420:true,part:50,rot:0,jit:0,vq:0,pdup:false,vdec:0,pg:1,vi:0,
+  dc:100,ck:40,ib:0,inr:25,soft:true,vis:false,qp:32,db:50,c420:true,part:50,rot:0,jit:0,vq:0,pdup:false,vdec:0,pg:1,vi:0,bic:true,gr:0,gs:3,cr:0,sat:0,vsm:0,tp:0,
   pr:null,rs:null,tr:null,tb:null,vs:null,me:[null,null],mk:0};
 reg({id:'dm.blk',lab:'Tamaño de macrobloque',t:'e',opts:['Fino (~20 px)','Medio (~40 px)','Grande (~80 px)'],lk:'efectos',get:()=>DM.blk,set:v=>{DM.blk=v;}});
 [['gain','Arrastre de vectores %',0,400],['rng','Alcance de búsqueda',2,8],['part','Partición de bloques (16→8)',0,100],['inr','Inercia de vectores %',0,95],['rot','Rotar vectores (°)',-180,180],['jit','Ruido de vectores',0,100],['vq','Cuantizar vectores',0,16],['vdec','Decaimiento (P-dup)',0,60],
  ['qp','QP (cuantización del residuo)',0,51],['dc','Residuo: fuerza %',0,120],['ck','Color heredado (chroma lag) %',0,100],['ib','Bloques intra (refresco)',0,100],['db','Filtro anti-bloques %',0,100],['res','Fuga fina de imagen nueva',0,100],
- ['kf','I-frame cada (seg, 0 = nunca)',0,30]].forEach(d=>{
+ ['kf','I-frame cada (seg, 0 = nunca)',0,30],
+ ['gr','Grano de vectores %',0,100],['gs','Tamaño del grano (px)',1,8],['cr','Crujido (nitidez que se acumula) %',0,100],['sat','Color que se acumula %',0,100],['vsm','Suavidad del campo de vectores %',0,100]].forEach(d=>{
   reg({id:'dm.'+d[0],lab:d[1],t:'r',min:d[2],max:d[3],step:1,lk:'efectos',get:()=>DM[d[0]],set:v=>{DM[d[0]]=v;}});
 });
-[['kick','Kick = nuevo I-frame'],['soft','Vectores sub-píxel (cuarto de pixel)'],['vis','Ver vectores y particiones'],['c420','Croma 4:2:0 (submuestreado)'],['pdup','Repetir vectores (P-dup)']].forEach(d=>{
+[['kick','Kick = nuevo I-frame'],['soft','Vectores sub-píxel (cuarto de pixel)'],['bic','Interpolación nítida (bicúbica)'],['vis','Ver vectores y particiones'],['c420','Croma 4:2:0 (submuestreado)'],['pdup','Repetir vectores (P-dup)']].forEach(d=>{
   reg({id:'dm.'+d[0],lab:d[1],t:'b',lk:'efectos',get:()=>DM[d[0]],set:v=>{DM[d[0]]=v;if(d[0]==='pdup')DM.pg=1;}});
 });
 function applyRealMosh(){
-  const P={'dm.kf':0,'dm.kick':1,'dm.gain':230,'dm.part':60,'dm.inr':55,'dm.qp':46,'dm.dc':40,'dm.ck':70,'dm.db':25,'dm.pdup':1,'dm.vdec':8,'dm.ib':0,'dm.res':0,'dm.soft':1};
+  const P={'dm.kf':0,'dm.kick':1,'dm.gain':230,'dm.part':60,'dm.inr':55,'dm.qp':48,'dm.dc':35,'dm.ck':70,'dm.db':0,'dm.pdup':0,'dm.vdec':8,'dm.ib':0,'dm.res':0,'dm.soft':1,'dm.bic':1,'dm.vsm':100,'dm.gr':100,'dm.gs':2,'dm.cr':60,'dm.sat':60};
   for(const k in P)setP(k,P[k]);DM.want=1;DM.pg=1;
   try{toast('Datamosh real: sin I-frames, los vectores arrastran la imagen. Mueve la cámara o cambia de medio para que se derrita.');}catch(e){}
 }
@@ -4005,11 +4044,11 @@ const mvA=[mkRT(54,96,F8),mkRT(54,96,F8)];
 mvA.forEach(r=>{gl.bindFramebuffer(gl.FRAMEBUFFER,r.fb);gl.clearColor(.5,.5,0,1);gl.clear(gl.COLOR_BUFFER_BIT);});
 function moshFree(){
   DM.ms.forEach(freeRT);DM.ms=[null,null];DM.me.forEach(freeRT);DM.me=[null,null];
-  ['pr','rs','tr','tb','vs'].forEach(k=>{if(DM[k]){freeRT(DM[k]);DM[k]=null;}});DM.w=DM.h=0;
+  ['pr','rs','tr','tb','vs','vs2'].forEach(k=>{if(DM[k]){freeRT(DM[k]);DM[k]=null;}});DM.w=DM.h=0;
 }
 function moshAlloc(){
   DM.ms=[mkRT(RW,RH,F8),mkRT(RW,RH,F8)];DM.pr=mkRT(RW,RH,F8);DM.rs=mkRT(RW,RH,F16);DM.tr=mkRT(RW,RH,F8);DM.tb=mkRT(RW,RH,F8);
-  DM.me=[mkRT(432,768,F8),mkRT(432,768,F8)];DM.vs=mkRT(108,192,F8);
+  DM.me=[mkRT(432,768,F8),mkRT(432,768,F8)];DM.vs=mkRT(108,192,F8);DM.vs2=mkRT(108,192,F8);
   gl.bindFramebuffer(gl.FRAMEBUFFER,DM.vs.fb);gl.clearColor(.5,.5,0,1);gl.clear(gl.COLOR_BUFFER_BIT);
   DM.w=RW;DM.h=RH;DM.want=1;
 }
@@ -4039,9 +4078,13 @@ function moshPass(a,cur,prev){
   const src=DM.ms[DM.mi],dst=DM.ms[1-DM.mi];
   const useRes=DM.qp<51&&DM.dc>0;
   /* 2) compensación de movimiento (luma con vector, croma 4:2:0 con su propia rejilla) */
-  begin(P.mosh,DM.pr,RW,RH);tex('uRef',src.tex,0);tex('uV',DM.vs.tex,1);tex('uImg',T[a].tex,2);
+  let vsT=DM.vs;
+  if(DM.vsm>0){begin(P.mvs,DM.vs2,108,192);tex('uV',DM.vs.tex,0);U('uRad',DM.vsm/100*6);draw3();vsT=DM.vs2;}
+  begin(P.mosh,DM.pr,RW,RH);tex('uRef',src.tex,0);tex('uV',vsT.tex,1);tex('uImg',T[a].tex,2);
   U('uPx',[RW,RH]);U('uGain',DM.gain/100*DM.pg);U('uRot',DM.rot*Math.PI/180);U('uJit',DM.jit/100);U('uVq',DM.vq/2);
-  U('uSoft',DM.soft?1:0);U('uC420',DM.c420?1:0);U('uTm',now);U('uRs',Math.pow(DM.res/100,2)*.3);draw3();
+  U('uSoft',DM.soft?1:0);U('uC420',DM.c420?1:0);U('uTm',now);U('uRs',Math.pow(DM.res/100,2)*.3);
+  const dtf=Math.min(3,Math.max(.5,(now-(DM.tp||now))*60));DM.tp=now;
+  U('uBic',DM.bic?1:0);U('uGr',DM.gr/100);U('uGs',DM.gs);U('uCr',DM.cr/100*.3*dtf);U('uSat',DM.sat/100*.012*dtf);U('uVsm',DM.vsm>0?1:0);draw3();
   let cur2=DM.pr;
   /* 3) residuo: transformada 4×4 + cuantización con QP, con bloques intra cuando la predicción es mala */
   if(useRes){
@@ -5426,9 +5469,13 @@ function buildEffectSettings(box){
   }));
   box.append(fxDetails('DATAMOSH · VECTORES',b=>{
     sel(b,['dm.blk']);
-    sl(b,['dm.gain','dm.rng','dm.part','dm.inr','dm.rot','dm.jit','dm.vq','dm.vdec']);
-    const c=H_('div','chips wrap');['dm.pdup','dm.soft','dm.vis'].forEach(k=>mkChip(c,RI[k]));b.append(c);
+    sl(b,['dm.gain','dm.vsm','dm.rng','dm.part','dm.inr','dm.rot','dm.jit','dm.vq','dm.vdec']);
+    const c=H_('div','chips wrap');['dm.pdup','dm.soft','dm.bic','dm.vis'].forEach(k=>mkChip(c,RI[k]));b.append(c);
     b.append(H_('p','hint','Los vectores son el corazón del datamosh: cada bloque copia píxeles del cuadro anterior movidos según el movimiento que ve en el video nuevo. Partición = cuánto se subdivide el bloque de 16 en 8 donde hace falta (mira “Ver vectores y particiones”). Repetir vectores (P-dup) congela el movimiento actual y lo sigue aplicando cuadro tras cuadro: es el “derretido” clásico. Decaimiento lo va apagando.'));
+  }));
+  box.append(fxDetails('DATAMOSH · TEXTURA',b=>{
+    sl(b,['dm.gr','dm.gs','dm.cr','dm.sat']);
+    b.append(H_('p','hint','Es lo que da el aspecto de grava fluyendo: solo actúa donde hay movimiento y se va acumulando cuadro a cuadro, la zona quieta no se toca. Grano de vectores desplaza al azar trocitos de la imagen vieja; Tamaño del grano es lo grueso de esos trocitos. Crujido acumula nitidez y contraste (más = más áspero y contrastado). Color que se acumula satura lo que arrastra el movimiento (los rojos y naranjas se encienden). “Suavidad del campo de vectores”, en la pestaña Vectores, convierte los bloques en un flujo continuo: en 0 se ven bloques rectos de códec, en 70 a 100 el arrastre se vuelve líquido. Para este look: QP alto (45-50), residuo bajo (30-40) y filtro anti-bloques bajo.'));
   }));
   box.append(fxDetails('DATAMOSH · CÓDEC',b=>{
     sl(b,['dm.qp','dm.dc','dm.ck','dm.ib','dm.db','dm.res']);
@@ -6387,7 +6434,7 @@ const RKMODS=[
  {id:'win',cat:'estructura',name:'Ventanas',desc:'Recortes rectangulares a otra escala',ons:['win'],titles:['VENTANAS · AJUSTES']},
  {id:'par',cat:'estructura',name:'Parallax',desc:'Capas con profundidad falsa',ons:['par'],titles:['PARALLAX · AJUSTES']},
  {id:'obj',cat:'estructura',name:'Objeto 3D',desc:'Figura 3D que sigue la imagen',ons:['obj'],titles:['OBJETO 3D · AJUSTES']},
- {id:'mosh',cat:'movimiento',name:'Datamosh',desc:'Vectores de movimiento, residuo y I-frames de códec',ons:['mosh'],titles:['DATAMOSH · VECTORES','DATAMOSH · CÓDEC','DATAMOSH · I-FRAMES']},
+ {id:'mosh',cat:'movimiento',name:'Datamosh',desc:'Vectores de movimiento, residuo y I-frames de códec',ons:['mosh'],titles:['DATAMOSH · VECTORES','DATAMOSH · TEXTURA','DATAMOSH · CÓDEC','DATAMOSH · I-FRAMES']},
  {id:'stut',cat:'movimiento',name:'Stutter',desc:'Repite y retrasa cuadros',ons:['stut'],titles:['STUTTER · AJUSTES']},
  {id:'flick',cat:'movimiento',name:'Flicker',desc:'Parpadeo de color y luz',ons:['flick'],titles:['FLICKER · AJUSTES']},
  {id:'fb',cat:'movimiento',name:'Feedback',desc:'Eco, túnel y espiral con memoria',ons:['fb'],titles:['FEEDBACK']},
@@ -6722,9 +6769,11 @@ const FACT=[
  {name:'★ Deep Map bokeh',p:{'on.mosaic':0,'on.track':0,'on.depth':1,'dp.md':5,'dp.af':1,'dp.frg':10,'dp.bl':30,'a.geo':0,'int':50},mx:[]},
  {name:'★ Deep Map isolíneas',p:{'on.mosaic':0,'on.track':0,'on.depth':1,'dp.md':7,'dp.cm':1,'dp.iso':16,'a.geo':0,'int':50},mx:[]},
  {name:'★ Deep Map',p:{'on.mosaic':0,'on.track':0,'on.depth':1,'dp.md':0,'dp.con':160,'a.geo':0,'int':50},mx:[]},
- {name:'★ Datamosh',p:{'on.mosaic':0,'on.track':0,'on.mosh':1,'dm.qp':34,'dm.gain':130,'dm.kf':12,'a.geo':0,'int':50},mx:[]},
- {name:'★ Datamosh bloom',p:{'on.mosaic':0,'on.track':0,'on.mosh':1,'dm.qp':44,'dm.gain':230,'dm.inr':55,'dm.db':30,'dm.kf':0,'dm.kick':0,'a.geo':0,'int':50},mx:[]},
- {name:'★ Datamosh transición',p:{'on.mosaic':0,'on.track':0,'on.mosh':1,'dm.qp':40,'dm.gain':160,'dm.part':70,'dm.ck':60,'dm.kf':0,'dm.kick':0,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Datamosh',p:{'on.mosaic':0,'on.track':0,'on.mosh':1,'dm.pdup':1,'dm.db':25,'dm.dc':40,'dm.gr':0,'dm.cr':0,'dm.sat':0,'dm.vsm':0,'dm.qp':34,'dm.gain':130,'dm.kf':12,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Datamosh bloom',p:{'on.mosaic':0,'on.track':0,'on.mosh':1,'dm.pdup':1,'dm.dc':40,'dm.gr':0,'dm.cr':0,'dm.sat':0,'dm.vsm':0,'dm.qp':44,'dm.gain':230,'dm.inr':55,'dm.db':30,'dm.kf':0,'dm.kick':0,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Datamosh transición',p:{'on.mosaic':0,'on.track':0,'on.mosh':1,'dm.pdup':1,'dm.db':25,'dm.dc':40,'dm.gr':0,'dm.cr':0,'dm.sat':0,'dm.vsm':0,'dm.qp':40,'dm.gain':160,'dm.part':70,'dm.ck':60,'dm.kf':0,'dm.kick':0,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Datamosh océano',p:{'on.mosaic':0,'on.track':0,'on.mosh':1,'dm.kf':0,'dm.kick':0,'dm.gain':230,'dm.vsm':100,'dm.gr':100,'dm.gs':2,'dm.cr':60,'dm.sat':60,'dm.qp':48,'dm.dc':35,'dm.db':0,'dm.pdup':0,'dm.bic':1,'a.geo':0,'int':50},mx:[]},
+ {name:'★ Datamosh pintura',p:{'on.mosaic':0,'on.track':0,'on.mosh':1,'dm.kf':0,'dm.kick':0,'dm.gain':300,'dm.vsm':100,'dm.gr':25,'dm.gs':3,'dm.cr':20,'dm.sat':40,'dm.qp':48,'dm.dc':30,'dm.db':10,'dm.pdup':0,'dm.bic':1,'a.geo':0,'int':50},mx:[]},
  {name:'★ Roto aislado',p:{'on.mosaic':0,'on.track':0,'on.roto':1,'ro.mode':0,'ro.line':45,'ro.cyc':1,'a.geo':0,'int':50},mx:[]},
  {name:'★ Luz neón',p:{'on.mosaic':0,'on.track':0,'on.flick':1,'fl.mode':1,'fl.int':90,'fl.spd':35,'fl.chaos':60,'fl.size':45,'fl.spill':45,'a.geo':0,'int':50},mx:[]},
  {name:'★ Pulso VJ',p:{'on.mosaic':1,'on.track':0,'on.flick':1,'int':72,'blk':44,'a.geo':1,'g.tri.w':50,'g.morph':35},
@@ -8428,7 +8477,7 @@ void main(){
   window.openStudioCam=open;
 })();
 
-window.__rx={st,EFFECTS,setP,RI,FX,TL,CR,TKM,AU,AUD,tlFire,GS,SP,GL,GX,glsEvent,glsIdle};
+window.__rx={st,EFFECTS,setP,RI,FX,TL,CR,TKM,AU,AUD,tlFire,GS,SP,GL,GX,glsEvent,glsIdle,MED,medSelect,DM,applyRealMosh};
 /* el visor de exportación va a nivel de body para quedar por encima de todo (tira de capas, estudio, ajustes) */
 (function viewerTop(){['viewer','toast'].forEach(i=>{const v=document.getElementById(i);if(v&&v.parentElement!==document.body)document.body.append(v);});})();
 /* ícono para «Añadir a pantalla de inicio» (iOS pide PNG) */
