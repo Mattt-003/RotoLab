@@ -19,6 +19,48 @@ button,.chip,[role=tab]{touch-action:manipulation}
 @media (prefers-reduced-motion:reduce){.stDemo{animation-duration:.01ms!important}}
 #viewer{position:fixed!important;z-index:70!important}
 #toast{position:fixed!important;z-index:90!important}
+
+/* ===== HORIZONTAL (rediseño): columna de botones al borde izquierdo, imagen al centro, panel de efectos a la derecha ===== */
+@media (orientation:landscape) and (max-height:520px){
+  :root{--pw:clamp(296px,37vw,372px);--rail:76px;--gp:10px;--sl:max(10px,env(safe-area-inset-left,0px));--sr:max(8px,env(safe-area-inset-right,0px));--st:max(8px,env(safe-area-inset-top,0px));--sb:max(8px,env(safe-area-inset-bottom,0px))}
+  html body #stage{left:calc(var(--sl) + var(--rail) + var(--gp))!important;right:calc(var(--sr) + var(--pw) + var(--gp))!important;top:0!important;bottom:0!important;padding:8px 0!important}
+  html body.ui-off #stage{left:0!important;right:0!important;padding:0!important}
+  html body #top{right:var(--sr)!important;top:var(--st)!important;width:var(--pw)!important}
+  html body #top .inner{gap:5px;padding:4px 8px!important}
+  html body #top .mini{padding:0 10px;min-height:34px;font-size:13px}
+  html body #btnAudio{display:none}
+  html body #deck{right:var(--sr)!important;top:calc(var(--st) + 52px)!important;bottom:var(--sb)!important;width:var(--pw)!important}
+  html body.sheet-min #deck{top:calc(var(--st) + 52px)!important;bottom:var(--sb)!important}
+  html body #grip{display:none}
+  html body .tabbar{padding-top:8px;padding-bottom:5px}
+  html body #tabBody{padding-block:8px 10px}
+  /* botones de grabar/foto: columna vertical al borde izquierdo (pulgar izquierdo) */
+  #app>.foot{position:absolute;z-index:7;left:var(--sl);top:var(--st);bottom:var(--sb);width:var(--rail);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:11px;padding:0!important;border:0!important;background:none!important;box-shadow:none!important}
+  body.ui-off #app>.foot{display:none}
+  #app>.foot #frz{position:relative!important;left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;transform:none!important;width:48px;height:48px;border-radius:24px;order:-1;flex:none}
+  #app>.foot #frz:active{transform:scale(.94)!important}
+  #app>.foot #frz span{font-size:9px}
+  #app>.foot .act{flex:none}
+  html body #app>.foot #btnPhoto{min-width:0;width:72px;padding:0;min-height:44px;font-size:14px;background:rgba(255,255,255,.92);color:#10131a}
+  html body #app>.foot #btnRec{width:64px;height:64px}
+  html body #app>.foot #btnRec.on{width:64px;min-width:0;padding:0;border-radius:50%}
+  html body #app>.foot #btnRec.on::before{inset:auto;left:21px;top:21px;width:22px;height:22px;margin:0;border-radius:6px}
+  html body #app>.foot #btnRec.on small{position:absolute;left:50%;top:calc(100% + 5px);transform:translateX(-50%);color:#fff;text-shadow:0 1px 3px #000,0 0 6px #000;font-size:14px;white-space:nowrap}
+  /* tira de medios en vertical, entre los botones y la imagen */
+  html body #medbar{left:calc(var(--sl) + var(--rail) + var(--gp) - 2px);right:auto;top:calc(var(--st) + 26px);bottom:var(--sb);flex-direction:column;overflow-x:hidden;overflow-y:auto;padding:8px 10px 8px 4px;max-width:66px}
+  html body #fps{left:calc(var(--sl) + var(--rail) + var(--gp) + 4px)!important;top:8px!important}
+  html body #zoombar{left:calc(var(--sl) + var(--rail) + var(--gp))!important;right:calc(var(--sr) + var(--pw) + var(--gp))!important;bottom:calc(var(--sb) + 4px)!important}
+  html body.ui-off #zoombar{left:0!important;right:0!important}
+  #toast{top:8px}
+  /* inicio: la tinta a la izquierda, los botones a la derecha */
+  #ink{right:auto!important;width:50%!important}
+  .stTop{right:50%!important}
+  .stBot{left:50%!important;right:0!important;top:0!important;bottom:0!important;max-width:none!important;margin:0!important;justify-content:center;gap:8px;padding:0 max(24px,env(safe-area-inset-right,0px)) 0 14px!important}
+  .stBot h1{font-size:clamp(26px,5.2vw,38px)!important;margin:0 0 2px!important}
+  #start .btn{min-height:46px!important;font-size:16px!important}
+  .stRow .btn{min-height:42px!important;font-size:14px!important}
+  .stFoot{display:none}
+}
 </style>
 </head>
 <body>
@@ -3080,7 +3122,7 @@ function useDemo(){stopStream();vid.pause();vid.srcObject=null;st.source='demo';
 const ZM={z:1,zs:1,min:1,max:10,lens:'wide',devs:{},hw:null,hwF:1,busy:false,want:null,sf:1,info:null,bar:null,btns:[],lastLbl:'',t:0};
 const LENS_BASE={uw:.5,wide:1,tele:4,front:1};
 const LENS_MM={.5:13,1:24,2:48,4:100,8:200};
-ZM.dig=false;ZM.full=false;
+ZM.dig=false;ZM.full=true;
 const LENS_NAME={uw:'ultra gran angular',wide:'gran angular',tele:'teleobjetivo',front:'frontal'};
 async function scanLenses(){
   try{
@@ -3281,7 +3323,8 @@ function loop(t){
   if(FRZ.on&&frzHold())return;
   if(st.source==='demo')drawDemo(t);
   const s=getSource();if(!s||!s.w)return;
-  try{render(s,t);RERR.n=0;}catch(e){console.error(e);if(++RERR.n===20&&!RERR.shown){RERR.shown=1;toast('Un efecto está fallando en este dispositivo. Desactiva el último que activaste o toca «Aleatorio» para reiniciar.');}}
+  const fm=FRZ.on&&frzLive();
+  try{if(fm)renderFM(s,t);else render(s,t);RERR.n=0;}catch(e){console.error(e);if(fm){FRZ.bad=true;fzmFree();}if(++RERR.n===20&&!RERR.shown){RERR.shown=1;toast('Un efecto está fallando en este dispositivo. Desactiva el último que activaste o toca «Aleatorio» para reiniciar.');}}
   fpsN++;
   if(t-fpsT>600){const fps=Math.round(fpsN*1000/(t-fpsT));window.__fps=fps;$('#fps').textContent=fps+' fps'+(Q.level?' Q'+Q.level:'');adaptQ(fps);fpsN=0;fpsT=t;}
 }
@@ -4059,8 +4102,10 @@ function moshPass(a,cur,prev){
   /* luma de movimiento a 2x del análisis (para refinar vectores por sub-bloque) */
   const mk=DM.mk,meC=DM.me[mk],meP=DM.me[1-mk];DM.mk=1-mk;
   begin(P.yuv,meC,432,768);tex('uImg',T[a].tex,0);draw3();
-  if(DM.kf>0&&now-DM.last>DM.kf)DM.want=1;
-  if(DM.kick&&AU.kickEvt)DM.want=1;
+  if(!DM.hold){
+    if(DM.kf>0&&now-DM.last>DM.kf)DM.want=1;
+    if(DM.kick&&AU.kickEvt)DM.want=1;
+  }
   if(DM.want){
     DM.want=0;DM.last=now;DM.pg=1;
     begin(P.yuv,DM.ms[DM.mi],RW,RH);tex('uImg',T[a].tex,0);draw3();
@@ -4503,7 +4548,7 @@ function medAdd(files){
       el.style.cssText='position:fixed;left:0;top:0;width:8px;height:8px;opacity:.01;pointer-events:none;z-index:-1';el.setAttribute('webkit-playsinline','');el.defaultMuted=true;
       document.body.append(el);el.src=url;
       const it={type:'video',el,url,name:f.name,thumb:''};
-      const kick=()=>{if(medEl()===el&&el.paused&&!FRZ.on)el.play().catch(()=>{});};
+      const kick=()=>{if(medEl()===el&&el.paused&&!frzSrc())el.play().catch(()=>{});};
       el.addEventListener('loadeddata',()=>{try{el.currentTime=Math.min(.3,(el.duration||1)/2);}catch(e){}kick();},{once:true});
       el.addEventListener('seeked',()=>{if(!it.thumb)medThumb(it,el);kick();});
       el.addEventListener('canplay',kick);el.addEventListener('pause',()=>{if(medEl()===el&&!el.ended&&document.visibilityState==='visible')setTimeout(kick,150);});
@@ -4589,12 +4634,25 @@ function medRender(){
   p.addEventListener('click',()=>{if(auInit())AU.ctx.resume().catch(()=>{});$('#file').click();});
   b.append(p);
 }
-/* ---------- CONGELAR: la pantalla entera queda quieta (imagen, efectos, datamosh, geometría, ruido…) ----------
+/* ---------- CONGELAR: la pantalla entera queda quieta (imagen, efectos, geometría, ruido…) ----------
    Mientras está congelado no se calcula nada nuevo: se vuelve a pintar el cuadro guardado (para que la grabación siga
-   teniendo cuadros). El reloj de los efectos se descuenta (FRZ.lag), así al soltar todo sigue desde donde estaba. */
-const FRZ={on:false,latch:false,snap:null,t0:0,lag:0,key:'',warn:false};
-const frzSrc=()=>FRZ.on;
+   teniendo cuadros). El reloj de los efectos se descuenta (FRZ.lag), así al soltar todo sigue desde donde estaba.
+   EXCEPCIÓN — Datamosh encendido: lo que se veía antes de tocar ❄ queda como cuadro de referencia (pausado) y el
+   movimiento que sigue entrando por la cámara / el video lo arrastra por encima, cuadro tras cuadro, sin I-frames
+   (la transición clásica de datamosh). Los demás efectos quedan congelados dentro de esa imagen. */
+const FRZ={on:false,latch:false,snap:null,t0:0,lag:0,key:'',warn:false,vp:null,bad:false};
+const frzLive=()=>FRZ.on&&!FRZ.bad&&!!st.on.mosh;     // congelado, pero con el datamosh corriendo en vivo encima
+const frzSrc=()=>FRZ.on&&!frzLive();                  // la fuente está de verdad congelada (no se sube cuadro nuevo)
 const frzKey=()=>st.source+'|'+st.facing+'|'+(typeof MED!=='undefined'?MED.cur:'');
+const FZM={tex:null,seeded:false};
+function fzmFree(){if(FZM.tex){gl.deleteTexture(FZM.tex);FZM.tex=null;}FZM.seeded=false;DM.hold=false;}
+/* el video sigue corriendo solo mientras el datamosh está en vivo */
+function frzMedia(){
+  const e=medEl();if(!e||st.source!=='video')return;
+  const want=!frzSrc();
+  if(FRZ.vp===want)return;FRZ.vp=want;
+  if(want){e.play().catch(()=>{});}else e.pause();
+}
 function frzSet(v){
   if(v===FRZ.on)return;
   if(v&&(st.source==='none'||!frameN))return;
@@ -4603,28 +4661,79 @@ function frzSet(v){
       const c=document.createElement('canvas');c.width=out.width;c.height=out.height;
       c.getContext('2d').drawImage(out,0,0);FRZ.snap=c;
     }catch(e){FRZ.snap=null;}
-    FRZ.t0=performance.now();FRZ.key=frzKey();FRZ.warn=false;FRZ.on=true;
+    FRZ.t0=performance.now();FRZ.key=frzKey();FRZ.warn=false;FRZ.bad=false;FRZ.vp=null;FZM.seeded=false;FRZ.on=true;
+    frzMedia();
   }else{
     FRZ.on=false;FRZ.snap=null;FRZ.latch=false;
     FRZ.lag+=(performance.now()-FRZ.t0)/1000;           // el reloj no salta: lo congelado no cuenta
+    fzmFree();
+    const e=medEl();if(e&&st.source==='video'&&e.paused)e.play().catch(()=>{});
+    FRZ.vp=null;
   }
-  const e=medEl();if(e&&st.source==='video'){if(v)e.pause();else e.play().catch(()=>{});}
   const bt=document.getElementById('frz');if(bt){bt.classList.toggle('on',v);if(!v)bt.classList.remove('lt');bt.setAttribute('aria-pressed',v?'true':'false');}
   if(FRZ.lab)FRZ.lab();
 }
-/* cada cuadro del bucle: true = sigue congelado (no hay que calcular nada) */
-function frzHold(){
+/* ¿sigue congelado? (se suelta solo si cambia el formato / el medio o se abre la bandeja 3D) */
+function frzChk(){
   if(!FRZ.on)return false;
   if(window.m3dActive&&window.m3dActive()){frzSet(false);return false;}   // la bandeja 3D necesita cuadros distintos
-  if(FRZ.snap&&(FRZ.snap.width!==out.width||FRZ.snap.height!==out.height||FRZ.key!==frzKey())){frzSet(false);return false;}   // cambió el formato o el medio: se suelta solo
+  if(FRZ.snap&&(FRZ.snap.width!==out.width||FRZ.snap.height!==out.height||FRZ.key!==frzKey())){frzSet(false);return false;}
+  frzMedia();
+  return true;
+}
+/* cada cuadro del bucle: true = sigue congelado y no hay que calcular nada (si el datamosh va en vivo devuelve false) */
+function frzHold(){
+  if(!frzChk())return false;
+  if(frzLive()&&FRZ.snap)return false;
+  FZM.seeded=false;                                   // si el datamosh se apaga y se prende con todo congelado, vuelve a arrancar desde la captura
   if(FRZ.snap)octx.drawImage(FRZ.snap,0,0);
   return true;
+}
+/* congelado + datamosh: el cuadro guardado es la referencia, la imagen en vivo solo aporta movimiento */
+function renderFM(s,t){
+  now=t/1000-FRZ.lag;frameN++;
+  upload(s.el);
+  const sa=s.w/s.h,oa=OW/OH;let sx=1,sy=1;
+  if(sa>oa)sx=oa/sa;else sy=sa/oa;
+  if(st.source==='camera'&&st.facing==='user')sx=-sx;
+  const zf=zoomTick();sx/=zf;sy/=zf;
+  const tx=[sx,sy];
+  const cur=cA[ci],prev=cA[1-ci];
+  begin(P.small,cur,AW,AH);tex('uSrc',srcTex,0);U('uTx',tx);draw3();mip(cur);
+  if(DM.ms[0]&&(DM.w!==RW||DM.h!==RH))FZM.seeded=false;     // cambió la resolución interna: hay que volver a sembrar
+  if(!FZM.seeded){
+    /* siembra: la captura (ya con todos sus efectos) pasa a ser el cuadro de referencia del códec */
+    if(!FZM.tex){
+      FZM.tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,FZM.tex);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    }
+    gl.bindTexture(gl.TEXTURE_2D,FZM.tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,FRZ.snap);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+    if(DM.ms[0]&&(DM.w!==RW||DM.h!==RH))moshFree();
+    if(!DM.ms[0])moshAlloc();
+    /* luma del cuadro en vivo: para que la primera estimación de movimiento compare con algo real */
+    begin(P.base,T[1],RW,RH);tex('uSrc',srcTex,0);U('uTx',tx);draw3();
+    const mk=DM.mk;begin(P.yuv,DM.me[mk],432,768);tex('uImg',T[1].tex,0);draw3();DM.mk=1-mk;
+    begin(P.slcopy,T[0],RW,RH);tex('uImg',FZM.tex,0);draw3();
+    begin(P.yuv,DM.ms[DM.mi],RW,RH);tex('uImg',T[0].tex,0);draw3();
+    DM.want=0;DM.pg=1;DM.last=now;DM.tp=now;FZM.seeded=true;
+    begin(P.slcopy,null,OW,OH);tex('uImg',T[0].tex,0);draw3();
+  }else{
+    begin(P.base,T[0],RW,RH);tex('uSrc',srcTex,0);U('uTx',tx);draw3();
+    DM.hold=true;const r=moshPass(0,cur,prev);DM.hold=false;
+    begin(P.slcopy,null,OW,OH);tex('uImg',T[r].tex,0);draw3();
+  }
+  octx.drawImage(glc,0,0);
+  ci=1-ci;needInit=false;
 }
 /* si tocas un ajuste con todo congelado, avisa una vez por qué no se ve el cambio */
 document.addEventListener('input',e=>{
   if(!FRZ.on||FRZ.warn)return;
   const t=e.target;if(!t||!t.closest||t.closest('#frz'))return;
-  FRZ.warn=true;toast('Pantalla congelada: suelta el botón ❄ para ver el cambio en vivo.');
+  FRZ.warn=true;toast(frzLive()?'Congelado: solo el datamosh sigue en vivo. Suelta ❄ para ver los demás cambios.':'Pantalla congelada: suelta el botón ❄ para ver el cambio en vivo.');
 },true);
 (function(){
   const bt=document.createElement('button');bt.id='frz';bt.type='button';
@@ -5438,7 +5547,7 @@ function buildEffectSettings(box){
     b.append(rd);
     sl(b,['md.auto']);
     const c=H_('div','chips wrap');['md.kick','md.rnd','cl.on'].forEach(k=>mkChip(c,RI[k]));b.append(c);
-    b.append(H_('p','hint','Carga varios videos/fotos y toca su miniatura (arriba) para saltar entre ellos. Con Datamosh activo, al cambiar de medio la imagen NO se reinicia: el nuevo contenido se derrite sobre el anterior hasta que mandes un I-frame. El botón ❄ (derecha) congela TODA la pantalla (imagen y efectos, también el datamosh) mientras lo mantienes apretado, o la deja fija si solo lo tocas. Capas limpias: slides, copias del roto y sellos se dibujan al final, sin que los demás efectos los toquen.'));
+    b.append(H_('p','hint','Carga varios videos/fotos y toca su miniatura (arriba) para saltar entre ellos. Con Datamosh activo, al cambiar de medio la imagen NO se reinicia: el nuevo contenido se derrite sobre el anterior hasta que mandes un I-frame. El botón ❄ congela TODA la pantalla (imagen y efectos) mientras lo mantienes apretado, o la deja fija si solo lo tocas. Con Datamosh activo la imagen congelada queda como base y el movimiento que sigue entrando en vivo la arrastra por encima: así se hace la transición. Capas limpias: slides, copias del roto y sellos se dibujan al final, sin que los demás efectos los toquen.'));
   }));
   box.append(fxDetails('MODULATION · ONDA',b=>{
     sel(b,['mu.md','mu.or']);
@@ -6289,6 +6398,24 @@ function orientChanged(){
     if(st.fmt<4&&!rec){const d=fmtDims();applyFormat(d[0],d[1]);}
   },220);
 }
+const LANDMQ=window.matchMedia('(orientation:landscape) and (max-height:520px)');
+const RAIL={};
+function placeRail(){
+  const app=document.getElementById('app'),deck=document.getElementById('deck'),rec=document.getElementById('btnRec');
+  if(!app||!deck||!rec)return;
+  const foot=rec.parentElement,frz=document.getElementById('frz');
+  if(!RAIL.n){RAIL.n=1;RAIL.foot=foot;RAIL.frz=frz||null;}
+  if(!RAIL.frz&&frz)RAIL.frz=frz;
+  if(LANDMQ.matches){
+    if(foot.parentNode!==app)app.appendChild(foot);
+    if(RAIL.frz&&RAIL.frz.parentNode!==foot)foot.insertBefore(RAIL.frz,foot.firstChild);
+  }else{
+    if(RAIL.frz&&RAIL.frz.parentNode!==document.body)document.body.appendChild(RAIL.frz);
+    if(foot.parentNode!==deck)deck.appendChild(foot);
+  }
+}
+if(LANDMQ.addEventListener)LANDMQ.addEventListener('change',placeRail);else LANDMQ.addListener(placeRail);
+window.addEventListener('load',placeRail);
 window.addEventListener('resize',orientChanged);
 window.addEventListener('orientationchange',orientChanged);
 reg({id:'ui.autorot',lab:'Rotación automática',t:'b',np:true,lk:'none',get:()=>ORI.auto,set:v=>{ORI.auto=v;orientChanged();}});
@@ -7167,7 +7294,7 @@ void main(){
     }
     return o2;};
   const buildMask=()=>{
-    const w=Math.max(64,Math.round(innerWidth*.5)),h=Math.max(64,Math.round(innerHeight*.5));MW=w;MH=h;
+    const w=Math.max(64,Math.round((cv.clientWidth||innerWidth)*.5)),h=Math.max(64,Math.round((cv.clientHeight||innerHeight)*.5));MW=w;MH=h;
     const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');
     x.clearRect(0,0,w,h);x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';
     const fs0=Math.min(w*.62,h*.36);
@@ -7194,7 +7321,7 @@ void main(){
   balls[0].r0=1.1;balls[0].hx=0;balls[0].hy=0;
   const lens=[{x:-.5,y:.5,r:.1,ph:0},{x:.55,y:-.2,r:.07,ph:2},{x:.1,y:-.62,r:.055,ph:4}];
   let W=1,H=1,asp=.46,Us=.46;
-  const resize=()=>{const dpr=Math.min(window.devicePixelRatio||1,2)*.7;W=Math.max(2,Math.round(innerWidth*dpr));H=Math.max(2,Math.round(innerHeight*dpr));
+  const resize=()=>{const dpr=Math.min(window.devicePixelRatio||1,2)*.7;W=Math.max(2,Math.round((cv.clientWidth||innerWidth)*dpr));H=Math.max(2,Math.round((cv.clientHeight||innerHeight)*dpr));
     if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}asp=W/H;Us=Math.min(asp,.8);buildMask();};
   resize();window.addEventListener('resize',resize);
   /* sensores: se activan solos (Android) o con el primer toque (iOS), sin pedir nada antes */
