@@ -8661,11 +8661,32 @@ void main(){
     found.forEach(f=>{if(keep.length<4&&f.w*f.h>30&&!keep.some(q=>iou(q,f)>.3))keep.push(f);});
     return keep;
   }
+  /* ajusta cada lado de la caja al borde real del celular (cambio de color más marcado cerca del lado), sin salirse de ±12 % */
+  function tlSnapBox(box){
+    const W=Q.mw,H=Q.mh,px=Q.wpx;
+    const lab=(x,y)=>{const X=clamp(Math.round(x),0,W-1),Y=clamp(Math.round(y),0,H-1),o=(Y*W+X)*4;return rgb2lab(px[o],px[o+1],px[o+2]);};
+    const bw=Math.max(2,Math.round(Math.min(box.w,box.h)*.02)),mv={l:0,r:0,t:0,b:0};
+    [['l',-1,0,0,1,box.x,box.y+box.h/2,box.h,box.w],['r',1,0,0,1,box.x+box.w,box.y+box.h/2,box.h,box.w],
+     ['t',0,-1,1,0,box.x+box.w/2,box.y,box.w,box.h],['b',0,1,1,0,box.x+box.w/2,box.y+box.h,box.w,box.h]].forEach(([k,nx,ny,tx,ty,cx,cy,len,dim])=>{
+      const r=Math.max(3,Math.round(dim*.12)),n=Math.max(8,Math.min(48,Math.round(len*.7))),ks=[];
+      for(let i=0;i<n;i++)ks.push((i/(n-1)-.5)*len*.7);
+      let best=0,bs=-1e9,be=0;
+      for(let o=-r;o<=r;o++){let sum=0;
+        for(const kk of ks){const X=cx+tx*kk+nx*o,Y=cy+ty*kk+ny*o,a=[0,0,0],b=[0,0,0];
+          for(let d=1;d<=3;d++){const dd=bw*(.5+d*.6),li=lab(X-nx*dd,Y-ny*dd),lo=lab(X+nx*dd,Y+ny*dd);for(let c=0;c<3;c++){a[c]+=li[c];b[c]+=lo[c];}}
+          sum+=Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])/3;}
+        const e=sum/ks.length,sc=e-5*Math.abs(o)/r;if(sc>bs){bs=sc;best=o;be=e;}}
+      mv[k]=be>=8?best:0;});
+    let x0=box.x-mv.l,x1=box.x+box.w+mv.r,y0=box.y-mv.t,y1=box.y+box.h+mv.b,snapped=!!(mv.l||mv.r||mv.t||mv.b);
+    if(x1-x0<box.w*.7||y1-y0<box.h*.7){x0=box.x;x1=box.x+box.w;y0=box.y;y1=box.y+box.h;snapped=false;}
+    const k=snapped?1:.97;
+    return{cx:(x0+x1)/2,cy:(y0+y1)/2,hw:(x1-x0)/2*k,hh:(y1-y0)/2*k,ang:0,rad:Math.min(x1-x0,y1-y0)*.14,ok:false,snap:snapped};
+  }
   /* ajusta un rectángulo redondeado girado a la región del celular (color) dentro de la caja detectada */
   function tlRefinePhone(box,seedMode){
     const W=Q.mw,H=Q.mh,px=Q.wpx,mx=box.w*.14,my=box.h*.14;
     const x0=Math.max(0,Math.floor(box.x-mx)),y0=Math.max(0,Math.floor(box.y-my)),x1=Math.min(W-1,Math.ceil(box.x+box.w+mx)),y1=Math.min(H-1,Math.ceil(box.y+box.h+my)),rw=x1-x0+1,rh=y1-y0+1;
-    const fb=()=>({cx:box.x+box.w/2,cy:box.y+box.h/2,hw:box.w/2*.94,hh:box.h/2*.94,ang:0,rad:Math.min(box.w,box.h)*.16,ok:false});
+    const fb=()=>tlSnapBox(box);
     if(rw<6||rh<6)return fb();
     const lab=new Float32Array(rw*rh*3);
     for(let j=0;j<rh;j++)for(let i=0;i<rw;i++){const o=((y0+j)*W+x0+i)*4,l=rgb2lab(px[o],px[o+1],px[o+2]),q=(j*rw+i)*3;lab[q]=l[0];lab[q+1]=l[1];lab[q+2]=l[2];}
@@ -8709,24 +8730,52 @@ void main(){
     let hw=(best.u1-best.u0)/2+.9,hh=(best.v1-best.v0)/2+.9;
     const ratio=Math.max(hw,hh)/Math.min(hw,hh);
     if(best.ar>area*1.6||ratio<1.25||ratio>3.6)return fb();
-    return{cx:x0+c*uc-s*vc+.5,cy:y0+s*uc+c*vc+.5,hw,hh,ang:best.a,rad:Math.min(hw,hh)*.17,ok:true};
+    const rcx=x0+c*uc-s*vc+.5,rcy=y0+s*uc+c*vc+.5,ex=Math.abs(c)*hw+Math.abs(s)*hh,ey=Math.abs(s)*hw+Math.abs(c)*hh,gx=box.w*.07,gy=box.h*.07;
+    /* si el crecimiento por color se desborda de la caja detectada (naranja ≈ piel, fondos parecidos…) no se confía en él */
+    if(rcx-ex<box.x-gx||rcx+ex>box.x+box.w+gx||rcy-ey<box.y-gy||rcy+ey>box.y+box.h+gy||4*hw*hh<box.w*box.h*.6)return fb();
+    return{cx:rcx,cy:rcy,hw,hh,ang:best.a,rad:Math.min(hw,hh)*.17,ok:true};
   }
-  /* dedos sobre el celular: piel conectada al borde del rectángulo → quedan como vidrio (como en la referencia) */
+  /* dedos sobre el celular: píxeles de piel (comparados con la piel de la propia persona alrededor) conectados al borde del rectángulo → quedan como vidrio */
   function tlFingers(ph){
     const W=Q.mw,H=Q.mh,px=Q.wpx,fg=Q.fing,c=Math.cos(ph.ang),s=Math.sin(ph.ang);
-    const R=Math.ceil(Math.hypot(ph.hw,ph.hh))+2,x0=Math.max(0,Math.floor(ph.cx-R)),y0=Math.max(0,Math.floor(ph.cy-R)),x1=Math.min(W-1,Math.ceil(ph.cx+R)),y1=Math.min(H-1,Math.ceil(ph.cy+R)),rw=x1-x0+1,rh=y1-y0+1;
-    const ins=new Uint8Array(rw*rh),sk=new Uint8Array(rw*rh),rgb=[[],[],[]];
-    for(let j=0;j<rh;j++)for(let i=0;i<rw;i++){const X=x0+i+.5-ph.cx,Y=y0+j+.5-ph.cy,u=c*X+s*Y,v=-s*X+c*Y;
-      if(Math.abs(u)<=ph.hw&&Math.abs(v)<=ph.hh){const o=((y0+j)*W+x0+i)*4;ins[j*rw+i]=1;if(isSkin(px[o],px[o+1],px[o+2]))sk[j*rw+i]=1;
-        if(Math.abs(u)<ph.hw*.5&&Math.abs(v)<ph.hh*.5){rgb[0].push(px[o]);rgb[1].push(px[o+1]);rgb[2].push(px[o+2]);}}}
-    if(!rgb[0].length||isSkin(med(rgb[0]),med(rgb[1]),med(rgb[2])))return 0; /* el propio celular es color piel: no se toca */
+    const R=Math.ceil(Math.hypot(ph.hw,ph.hh)*1.6)+2,x0=Math.max(0,Math.floor(ph.cx-R)),y0=Math.max(0,Math.floor(ph.cy-R)),x1=Math.min(W-1,Math.ceil(ph.cx+R)),y1=Math.min(H-1,Math.ceil(ph.cy+R)),rw=x1-x0+1,rh=y1-y0+1;
+    const ins=new Uint8Array(rw*rh),core=new Uint8Array(rw*rh),ab=new Float32Array(rw*rh*2),sk=new Uint8Array(rw*rh),ring=[[],[]];let nIns=0;
+    for(let j=0;j<rh;j++)for(let i=0;i<rw;i++){const X=x0+i+.5-ph.cx,Y=y0+j+.5-ph.cy,u=c*X+s*Y,v=-s*X+c*Y,o=((y0+j)*W+x0+i)*4,r_=px[o],g_=px[o+1],b_=px[o+2],q=j*rw+i;
+      const inside=Math.abs(u)<=ph.hw&&Math.abs(v)<=ph.hh;
+      if(inside){ins[q]=1;nIns++;if(Math.abs(u)<ph.hw*.5&&Math.abs(v)<ph.hh*.5)core[q]=1;}
+      if(isSkin(r_,g_,b_)){const l=rgb2lab(r_,g_,b_);ab[q*2]=l[1];ab[q*2+1]=l[2];sk[q]=1;if(!inside&&Math.abs(u)<=ph.hw*1.6&&Math.abs(v)<=ph.hh*1.6){ring[0].push(l[1]);ring[1].push(l[2]);}}}
+    if(ring[0].length<40)return 0;
+    /* piel de la propia persona = mediana (a,b) de los píxeles de piel que rodean al celular; dedo = cromaticidad cercana a esa piel */
+    const skA=med(ring[0]),skB=med(ring[1]),skC=Math.hypot(skA,skB),tol=17,cmin=Math.max(9,skC*.55),isF=new Uint8Array(rw*rh);
+    let coreN=0,coreF=0;
+    for(let q=0;q<rw*rh;q++){if(core[q])coreN++;
+      if(ins[q]&&sk[q]){const a=ab[q*2],b=ab[q*2+1];if(Math.hypot(a-skA,b-skB)<tol&&Math.hypot(a,b)>=cmin){isF[q]=1;if(core[q])coreF++;}}}
+    if(coreF>coreN*.6)return 0; /* la mayor parte del recuadro es piel: celular color piel o recuadro sobre la cara/mano → no se toca */
     const ed=new Uint8Array(rw*rh),stk=new Int32Array(rw*rh);let sp=0,n=0;
     const near=(i,j)=>{for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const ii=i+a,jj=j+b;if(ii<0||jj<0||ii>=rw||jj>=rh||!ins[jj*rw+ii])return true;}return false;};
-    for(let j=0;j<rh;j++)for(let i=0;i<rw;i++){const p=j*rw+i;if(sk[p]&&near(i,j)){ed[p]=1;stk[sp++]=p;}}
-    while(sp){const p=stk[--sp],i=p%rw,j=(p/rw)|0;n++;const o=((y0+j)*W+x0+i);fg[o]=255;
-      [[i-1,j],[i+1,j],[i,j-1],[i,j+1]].forEach(([a,b])=>{if(a<0||b<0||a>=rw||b>=rh)return;const q=b*rw+a;if(sk[q]&&!ed[q]){ed[q]=1;stk[sp++]=q;}});}
-    if(n<6)for(let j=0;j<rh;j++)for(let i=0;i<rw;i++)if(ed[j*rw+i])fg[(y0+j)*W+x0+i]=0;
-    return n;
+    for(let j=0;j<rh;j++)for(let i=0;i<rw;i++){const p=j*rw+i;if(isF[p]&&near(i,j)){ed[p]=1;stk[sp++]=p;}}
+    const got=[];
+    while(sp){const p=stk[--sp],i=p%rw,j=(p/rw)|0;n++;got.push(p);
+      [[i-1,j],[i+1,j],[i,j-1],[i,j+1]].forEach(([a,b])=>{if(a<0||b<0||a>=rw||b>=rh)return;const q=b*rw+a;if(isF[q]&&!ed[q]){ed[q]=1;stk[sp++]=q;}});}
+    if(n<6||n>nIns*.5)return 0;
+    /* apertura (quita bordes finos de la carcasa que parecen piel) y cierre (une uñas, brillos y huecos pequeños); solo dentro del recuadro */
+    const m=new Float32Array(rw*rh);got.forEach(p=>{m[p]=1;});
+    const ro=Math.max(3,Math.round(ph.hh*.045)),rc=Math.max(2,Math.round(ph.hh*.035));
+    let t=boxF(m,rw,rh,ro);const op=new Float32Array(rw*rh);for(let q=0;q<op.length;q++)op[q]=t[q]>.99?1:0;
+    t=boxF(op,rw,rh,ro);for(let q=0;q<op.length;q++)op[q]=(t[q]>.01&&m[q])?1:0;
+    /* solo se conservan las piezas grandes (dedos), no migajas sueltas de la carcasa */
+    {const lab_=new Int32Array(rw*rh),areas=[0],st=new Int32Array(rw*rh);let nl=0;
+     for(let q0=0;q0<op.length;q0++){if(!op[q0]||lab_[q0])continue;nl++;let sp2=0,ar=0;st[sp2++]=q0;lab_[q0]=nl;
+       while(sp2){const q=st[--sp2],i=q%rw,j=(q/rw)|0;ar++;
+         if(i>0&&op[q-1]&&!lab_[q-1]){lab_[q-1]=nl;st[sp2++]=q-1;}if(i<rw-1&&op[q+1]&&!lab_[q+1]){lab_[q+1]=nl;st[sp2++]=q+1;}
+         if(j>0&&op[q-rw]&&!lab_[q-rw]){lab_[q-rw]=nl;st[sp2++]=q-rw;}if(j<rh-1&&op[q+rw]&&!lab_[q+rw]){lab_[q+rw]=nl;st[sp2++]=q+rw;}}
+       areas.push(ar);}
+     const mx=Math.max(0,...areas);for(let q=0;q<op.length;q++)if(op[q]&&areas[lab_[q]]<Math.max(60,mx*.25))op[q]=0;}
+    t=boxF(op,rw,rh,rc);const dl=new Float32Array(rw*rh);for(let q=0;q<dl.length;q++)dl[q]=t[q]>.01?1:0;
+    t=boxF(dl,rw,rh,rc);for(let q=0;q<dl.length;q++)dl[q]=((t[q]>.99&&ins[q]&&sk[q])||op[q])?1:0;
+    t=boxF(dl,rw,rh,1);let cnt=0;
+    for(let q=0;q<dl.length;q++)if(ins[q]&&t[q]>.01&&(dl[q]||t[q]>.4)){fg[(y0+((q/rw)|0))*W+x0+q%rw]=255;cnt++;}
+    return cnt<6?0:cnt;
   }
   /* casco convexo + rectángulo de área mínima de un conjunto de puntos [x,y] */
   function hullRect(pts){
