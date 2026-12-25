@@ -936,26 +936,61 @@ void main(){o=vec4(texture(uImg,vUv).rgb,1.);}`;
 
 /* ---------- shaders de efectos ---------- */
 SRC.mosaic=`
-uniform sampler2D uImg,uSm,uMot;uniform float uGap;
+uniform sampler2D uImg,uSm,uMot;uniform float uGap,uShp,uGapC,uLv,uBev,uPost,uVar,uGlw;
+/* distancia con signo (en unidades de medio bloque: borde = 0, centro = -1) y normal hacia afuera de cada forma */
+float sdShp(vec2 p){
+  if(uShp<.5)return max(abs(p.x),abs(p.y))-1.;
+  if(uShp<1.5){vec2 q=abs(p)-vec2(.62);return length(max(q,0.))+min(max(q.x,q.y),0.)-.38;}
+  if(uShp<2.5)return length(p)-1.;
+  if(uShp<3.5)return abs(p.x)+abs(p.y)-1.;
+  return max(abs(p.x)-1.,abs(p.y)-.46);
+}
+vec2 gShp(vec2 p){
+  if(uShp>1.5&&uShp<2.5)return p/max(length(p),1e-3);
+  if(uShp>2.5&&uShp<3.5)return sign(p)*.7071;
+  if(uShp>3.5)return abs(p.x)>abs(p.y)*2.17?vec2(sign(p.x),0.):vec2(0.,sign(p.y));
+  return abs(p.x)>abs(p.y)?vec2(sign(p.x),0.):vec2(0.,sign(p.y));
+}
 void main(){
   vec3 orig=texture(uImg,vUv).rgb;
   vec2 px=vUv*uRes;
-  float pick=-1.,s=uB,w=0.;vec2 uvc=vUv;
-  for(int ki=2;ki>=0;ki--){
+  float pick=-1.,s=uB,w=0.;vec2 uvc=vUv;float lv=0.;
+  int NL=int(uLv+.5);
+  for(int ki=3;ki>=0;ki--){
+    if(ki>=NL)continue;
     float sz=uB*exp2(float(ki));
     vec2 uc=(floor(px/sz)+.5)*sz/uRes;
     float l=textureLod(uSm,uc,max(0.,log2(sz/(uRes.x/216.)))).a;
     float ww=smoothstep(uLuz-.25,uLuz+.25,l);ww=mix(ww,1.-ww,uPol);
     float mo=clamp(textureLod(uMot,uc,1.).r*uSens,0.,1.);
-    float want=floor(ww*2.999)-floor(mo*2.);
-    if(pick<0.&&(want>=float(ki)||ki==0)){pick=float(ki);uvc=uc;s=sz;w=ww;}
+    float want=floor(ww*(float(NL)-.001))-floor(mo*float(NL-1));
+    if(pick<0.&&(want>=float(ki)||ki==0)){pick=float(ki);uvc=uc;s=sz;w=ww;lv=float(ki);}
   }
   vec3 col=textureLod(uSm,uvc,max(0.,log2(s/(uRes.x/216.)))).rgb;
+  vec2 cell=floor(px/s);
+  /* posterizado y variación propia de cada bloque */
+  if(uPost>.001){float n=mix(16.,3.,uPost),l0=lum(col),lq=floor(l0*n+.5)/n;col=clamp(col*(lq/max(l0,.03)),0.,1.);n*=2.;col=floor(col*n+.5)/n;}
+  if(uVar>.001){float v1=hash(cell*1.37+lv*19.1),v2=hash(cell.yx*.71+lv*7.3+3.3);
+    col*=1.+(v1-.5)*uVar*.9;col=mix(col,col.gbr*.5+col*.5,clamp((v2-.5)*uVar*1.2,0.,1.)*.5);}
+  float gl=smoothstep(.5,1.,lum(col));col+=col*uGlw*gl*1.1;
+  /* forma, rejilla y relieve */
+  vec2 f=fract(px/s),p=f*2.-1.;
+  float sd=sdShp(p)+uGap*.16;
+  float aa=max(fwidth(sd),1e-4)*1.2;
+  float cov=1.-smoothstep(-aa,0.,sd);
+  if(uShp<.5&&uGap<.002)cov=1.;
+  float dep=-sd;
+  if(uBev>.001){
+    float rim=1.-smoothstep(0.,.3,dep);
+    float dl=dot(gShp(p),normalize(vec2(-.6,.8)));
+    col*=1.+uBev*.14*dot(p,normalize(vec2(-.6,.8)))*.5;
+    col=mix(col,col*.5,rim*max(-dl,0.)*uBev*.9);
+    col+=rim*max(dl,0.)*uBev*.28*(.35+col);
+  }
+  vec3 gc=uGapC<.5?vec3(.02):(uGapC<1.5?orig:(uGapC<2.5?vec3(.93,.93,.95):col*.16));
+  vec3 tile=mix(gc,col,cov);
   float a=clamp(uI*1.6,0.,1.)*mix(.35,1.,w);
-  vec2 f=fract(px/s);float ed=min(min(f.x,1.-f.x),min(f.y,1.-f.y))*s;
-  float gp=uGap*s*.09;
-  col*=1.-uGap*.9*(1.-smoothstep(gp*.5,gp*.5+1.5,ed));
-  o=vec4(mix(orig,col,a),1.);
+  o=vec4(mix(orig,tile,a),1.);
 }`;
 SRC.roto=`
 uniform sampler2D uImg,uMask,uSrc;uniform vec2 uTx;
@@ -2797,7 +2832,7 @@ function render(s,t){
   begin(P.base,T[0],RW,RH);tex('uSrc',srcTex,0);U('uTx',tx);draw3();
   const pass=(Pg,fn)=>{begin(Pg,T[1-a],RW,RH);tex('uImg',T[a].tex,0);if(fn)fn();draw3();a=1-a;};
   if(on.mosh)a=moshPass(a,cur,prev);else moshIdle();
-  if(on.mosaic)pass(P.mosaic,()=>{tex('uSm',cur.tex,1);tex('uMot',mo.tex,2);U('uGap',MOP.gap/100);});
+  if(on.mosaic)pass(P.mosaic,()=>{tex('uSm',cur.tex,1);tex('uMot',mo.tex,2);U('uGap',MOP.gap/100);U('uShp',MOP.shp);U('uGapC',MOP.gapc);U('uLv',MOP.lv+1);U('uBev',MOP.bev/100);U('uPost',MOP.post/100);U('uVar',MOP.var/100);U('uGlw',MOP.glw/100);});
   const sd=on.stut?stutD():0;
   const rotoSet=(al,pure)=>{U('uAl',al);tex('uMask',maskR.tex,1);tex('uSrc',srcTex,3);U('uTx',tx);U('uRM',RTP.mode);U('uGh',.15+RTP.ghost/100*.8);U('uSoft',.03+RTP.soft*.003);U('uLine',RTP.line/100);U('uRCol',rotoCol());U('uLCol',RTP.lcol===1?[.03,.03,.04]:rotoCol());U('uInk',RTP.fill===4?1:0);U('uRad',.5+RTP.rrad/50);U('uEs',15+RTP.edge*1.2);U('uDec',RTP.dec/100);U('uPure',pure||0);};
   if(on.roto){
@@ -3943,8 +3978,14 @@ const fh=n=>{const x=Math.sin(n*91.3458)*47453.5453;return x-Math.floor(x);};
 const LIME=[.78,.9,.24];
 
 /* ---------- MOSAICO: rejilla ---------- */
-const MOP={gap:0};
+const MOP={gap:0,shp:0,gapc:0,lv:2,bev:0,post:0,var:0,glw:0};
 reg({id:'mo.gap',lab:'Rejilla entre bloques',t:'r',min:0,max:100,step:1,lk:'efectos',rg:'amt',get:()=>MOP.gap,set:v=>{MOP.gap=v;}});
+rgEn(MOP,'mo.','shp','Forma del bloque',['Cuadrados','Redondeados','Círculos','Rombos','Barras']);
+rgEn(MOP,'mo.','gapc','Color de la rejilla',['Negro','Imagen original','Claro','Bloque oscurecido']);
+rgEn(MOP,'mo.','lv','Niveles de tamaño',['1 · parejo','2','3 · normal','4 · muy grande']);
+[['bev','Relieve de baldosa'],['post','Posterizado'],['var','Variación por bloque'],['glw','Brillo en bloques claros']].forEach(d=>{
+  reg({id:'mo.'+d[0],lab:d[1],t:'r',min:0,max:100,step:1,lk:'efectos',rg:'amt',get:()=>MOP[d[0]],set:v=>{MOP[d[0]]=v;}});
+});
 
 /* ---------- ROTO ---------- */
 const RTP={ghost:70,mode:0,tol:50,soft:40,grow:0,mem:20,line:30,shad:true,cyc:true,ci:0,prev:0};
@@ -5488,8 +5529,9 @@ function buildEffectSettings(box){
   const sl=(b,ids)=>{const g=H_('div','sliders');ids.forEach(k=>mkSlider(g,RI[k]));b.append(g);};
   const sel=(b,ids)=>{const g=H_('div','ap-grid');ids.forEach(k=>mkSelect(g,RI[k]));b.append(g);};
   box.append(fxDetails('MOSAICO · AJUSTES',b=>{
-    sl(b,['mo.gap']);
-    b.append(H_('p','hint','Bloque, Luz y Movimiento (arriba) regulan el tamaño y la intensidad de los bloques. Rejilla marca el borde entre bloques.'));
+    sel(b,['mo.shp','mo.gapc','mo.lv']);
+    sl(b,['mo.gap','mo.bev','mo.post','mo.var','mo.glw']);
+    b.append(H_('p','hint','Bloque, Luz y Movimiento (arriba) regulan el tamaño y la intensidad de los bloques: lo claro se agranda y lo que se mueve vuelve a bloques chicos. Forma cambia la silueta de cada bloque (círculos, rombos, barras tipo LED); Rejilla separa los bloques y su color puede ser negro, claro o la propia imagen; Relieve los hace parecer baldosas con luz arriba a la izquierda; Posterizado reduce los colores; Variación da a cada bloque un tono y brillo propios; Brillo hace resplandecer los bloques claros. Niveles de tamaño: 1 = todos iguales, 4 = también bloques enormes.'));
   }));
   box.append(fxDetails('ROTO · AJUSTES',b=>{
     sel(b,['ro.src','ro.cls','ro.mode','ro.fill','ro.lcol']);
